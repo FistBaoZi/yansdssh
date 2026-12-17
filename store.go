@@ -150,6 +150,30 @@ func (d vaultData) valid(p Profile, c credential) bool {
 	}
 	return false
 }
+
+// Secret holds a passphrase for key-based logins. Only expose password logins.
+func (d vaultData) savedPassword(p Profile) (string, bool) {
+	c := d.Keys[p.ID]
+	if p.KeyPath != "" || len(c.Key) != 0 || len(c.Secret) == 0 || !d.valid(p, c) {
+		return "", false
+	}
+	return string(c.Secret), true
+}
+
+func (a *App) ViewPassword(current string, p Profile) (string, error) {
+	s := a.store
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.confirm(current); err != nil {
+		return "", err
+	}
+	password, ok := s.data.savedPassword(p)
+	if !ok {
+		return "", errors.New("此会话没有可查看的密码，或会话信息已更改")
+	}
+	return password, nil
+}
+
 func (s *store) view() (Library, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

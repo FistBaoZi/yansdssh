@@ -45,6 +45,10 @@
 .account-server{display:flex;min-width:0;flex:1;flex-direction:column}
 .account-server b,.account-server small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-server b{font-size:13px;font-weight:500;color:#e0e9f2}
+.session-password .credential-row{background:#141b23;border:1px solid var(--border);border-radius:8px}
+.session-password .error{margin-top:8px}
+.session-password pre{padding:11px 12px;border:1px solid var(--border);border-radius:7px;background:#11171f;color:#edf2f6;font:16px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;overflow:auto;max-height:25vh}
+.session-password pre:focus-visible{outline:2px solid var(--mint)}
 .account-passwords{gap:14px}
 .credential-list+.account-passwords{margin-top:17px}
 .account-passwords input{background:#11171f;height:37px}

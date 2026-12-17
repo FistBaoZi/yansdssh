@@ -66,12 +66,12 @@ func (a *App) exportTo(current, password string, ids []string, choose func() (st
 			continue
 		}
 		seen[id] = true
-		p, ok := s.data.find(id)
-		c := s.data.Keys[id]
-		if !ok || !s.data.valid(p, c) || p.KeyPath != "" || len(c.Key) != 0 || len(c.Secret) == 0 {
+		p, _ := s.data.find(id)
+		secret, ok := s.data.savedPassword(p)
+		if !ok {
 			return "", errors.New("仅可导出已保存密码的 SSH 账号，请刷新后重新选择")
 		}
-		items = append(items, backup.Entry{Title: p.Name, Username: p.Username, Password: string(c.Secret), URL: "ssh://" + p.address()})
+		items = append(items, backup.Entry{Title: p.Name, Username: p.Username, Password: secret, URL: "ssh://" + p.address()})
 	}
 	var buf bytes.Buffer
 	if err := backup.Export(&buf, password, items); err != nil {

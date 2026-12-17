@@ -1,19 +1,19 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type MouseEvent, type ReactNode } from 'react'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, Folder, FolderClosed, FolderInput, FolderOpen, FolderPlus, KeyRound, Pencil, Plus, Search, Server, SquareTerminal, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, Eye, Folder, FolderClosed, FolderInput, FolderOpen, FolderPlus, KeyRound, Pencil, Plus, Search, Server, SquareTerminal, Star, Trash2, X } from 'lucide-react'
 import { api, rt, address, defaults, errorText, type Ask, type Group, type Library, type Notify, type Profile } from './api'
 import { Dialog, type Edit } from './Dialogs'
 
 export type DirectoryHandle = {search:()=>void;reveal:(p:Profile)=>void}
 type Props = {
   ref:Ref<DirectoryHandle>; library:Library; connect:(p:Profile)=>void; options:(p:Profile)=>void
-  edit:(edit:Edit)=>void; remove:(p:Profile)=>void; reload:()=>Promise<void>; ask:Ask; notify:Notify
+  viewPassword:(p:Profile)=>void; edit:(edit:Edit)=>void; remove:(p:Profile)=>void; reload:()=>Promise<void>; ask:Ask; notify:Notify
 }
 type Target = {kind:'blank'}|{kind:'group';group:Group}|{kind:'profile';profile:Profile}
 type Popup = {target:Target;x:number;y:number;origin:HTMLElement}
 type GroupEdit = {rename?:Group;move?:Profile}
 const loose:Group={id:'',name:'未分组'}
 
-export function SessionDirectory({ref,library,connect,options,edit,remove,reload,ask,notify}:Props){
+export function SessionDirectory({ref,library,connect,options,viewPassword,edit,remove,reload,ask,notify}:Props){
   const [query,setQuery]=useState('')
   const [favoritesOnly,setFavoritesOnly]=useState(false)
   const [selected,setSelected]=useState('')
@@ -153,7 +153,10 @@ export function SessionDirectory({ref,library,connect,options,edit,remove,reload
     const p=target.profile
     actions.push(
       {label:'连接',icon:<SquareTerminal/>,hint:'Enter',run:()=>connect(p)},
-      {label:'连接选项…',icon:<KeyRound/>,run:()=>options(p)},
+      {label:'连接选项…',icon:<KeyRound/>,run:()=>options(p)}
+    )
+    if(p.saved&&!p.keyPath)actions.push({label:'查看密码',icon:<Eye/>,run:()=>viewPassword(p)})
+    actions.push(
       {label:p.favorite?'取消收藏':'收藏会话',icon:<Star className={p.favorite?'favorite-star':''}/>,divider:true,run:()=>toggleFavorite(p)},
       {label:'编辑会话',icon:<Pencil/>,hint:'F2',run:()=>editProfile(p)},
       {label:'移动到分组',icon:<FolderInput/>,children:[

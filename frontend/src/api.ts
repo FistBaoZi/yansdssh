@@ -54,6 +54,7 @@ interface API {
   Unlock(password:string):Promise<void>
   ChangePassword(current:string,next:string):Promise<void>
   ForgetCredential(profileID:string):Promise<void>
+  ViewPassword(current:string,profile:Profile):Promise<string>
   ExportPasswords(current:string,exportPassword:string,ids:string[]):Promise<string>
   ExportConfig(current:string,password:string):Promise<string>
   ImportConfig(password:string):Promise<ConfigImportResult|null>

@@ -264,6 +264,59 @@ func TestCredentialsAndSelectedExport(t *testing.T) {
 	}
 }
 
+func TestViewPasswordRequiresCurrentAdminAndSavedLogin(t *testing.T) {
+	a := unlockedTestApp(t, t.TempDir())
+	p := Profile{Name: "测试会话", Host: "demo.invalid", Port: 22, Username: "demo"}
+	host := HostKey{Address: p.address(), Fingerprint: "fixture-fingerprint"}
+	if err := a.store.trust(host); err != nil {
+		t.Fatal(err)
+	}
+	const password = "  仅测试 <&>  "
+	for _, value := range []string{password, "other-test-value"} {
+		auth := credential{Secret: []byte(value), Fingerprint: host.Fingerprint}
+		if err := a.store.record(context.Background(), p, &auth); err != nil {
+			t.Fatal(err)
+		}
+	}
+	profiles := readLibrary(t, a).Profiles
+	p = profiles[0]
+	deny := func(current string, profile Profile) {
+		t.Helper()
+		if got, err := a.ViewPassword(current, profile); err == nil || got != "" {
+			t.Fatal("验证失败时不应返回密码")
+		}
+	}
+	deny("", p)
+	deny("wrong", p)
+	if got, err := a.ViewPassword(testMaster, p); err != nil || got != password {
+		t.Fatal("未原样返回指定会话的密码", err)
+	}
+	deny("wrong", p)
+	stale := p
+	stale.Port++
+	deny(testMaster, stale)
+	deny(testMaster, Profile{})
+	if err := a.ForgetCredential(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	deny(testMaster, p)
+	p = profiles[1]
+	const next = "rotated-admin-test"
+	if err := a.ChangePassword(testMaster, next); err != nil {
+		t.Fatal(err)
+	}
+	deny(testMaster, p)
+	if got, err := a.ViewPassword(next, p); err != nil || got != "other-test-value" {
+		t.Fatal("更换管理员密码后无法查看另一会话的密码", err)
+	}
+	if err := a.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.ViewPassword(next, p); !errors.Is(err, errLocked) || got != "" {
+		t.Fatal("锁定期间不应返回密码")
+	}
+}
+
 func TestVaultReusesKeyAfterOriginalMoves(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -306,6 +359,14 @@ func TestVaultReusesKeyAfterOriginalMoves(t *testing.T) {
 	b.emit = func(string, ...any) {}
 	defer b.shutdown(b.ctx)
 	p = readLibrary(t, b).Profiles[0]
+	if secret, err := b.ViewPassword(testMaster, p); err == nil || secret != "" {
+		t.Fatal("不能查看私钥口令")
+	}
+	disguised := p
+	disguised.KeyPath = ""
+	if secret, err := b.ViewPassword(testMaster, disguised); err == nil || secret != "" {
+		t.Fatal("不能将私钥伪装成密码登录")
+	}
 	if err = b.Connect("key", p, ConnectionAuth{UseSaved: true}, 100, 25); err != nil {
 		t.Fatal(err)
 	}

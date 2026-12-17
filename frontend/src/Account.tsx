@@ -16,7 +16,7 @@ function Password({label,name,hint,focus=false,disabled=false}:{
     <div className="adorn">
       <input id={'account-'+name} type={visible?'text':'password'} name={name}
         placeholder={hint??'请输入'+label} required spellCheck={false} autoComplete="new-password"
-        autoFocus={focus} disabled={disabled}/>
+        autoFocus={focus} data-initial={focus?'':undefined} disabled={disabled}/>
       <button className="icon" type="button" disabled={disabled} title={(visible?'隐藏':'显示')+label}
         aria-pressed={visible} onClick={()=>setVisible(!visible)}>{visible?<EyeOff/>:<Eye/>}</button>
     </div>
@@ -108,6 +108,62 @@ export function UnlockScreen({onUnlock}:{onUnlock:()=>void}){
       </div>
     </div>
   </div>
+}
+
+export function SessionPassword({profile,close}:{profile:Profile;close:()=>void}){
+  const [password,setPassword]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+
+  useEffect(()=>{
+    if(!password)return
+    const hide=()=>setPassword('')
+    const timer=window.setTimeout(hide,30000)
+    window.addEventListener('blur',hide)
+    return ()=>{
+      window.clearTimeout(timer)
+      window.removeEventListener('blur',hide)
+    }
+  },[password])
+
+  async function verify(e:FormEvent<HTMLFormElement>){
+    e.preventDefault()
+    if(busy)return
+    const field=e.currentTarget.elements.namedItem('admin') as HTMLInputElement
+    const current=field.value
+    if(!current){field.focus();setError('请输入管理员密码');return}
+    field.value=''
+    setBusy(true)
+    setError('')
+    try{
+      const secret=await api.ViewPassword(current,profile)
+      if(field.isConnected&&document.hasFocus())setPassword(secret)
+    }catch(reason){
+      setError(errorText(reason))
+      requestAnimationFrame(()=>field.focus())
+    }finally{setBusy(false)}
+  }
+
+  return <Dialog title="查看密码" icon={<KeyRound/>} close={close} kind="session-password">
+    <div className="form-body">
+      <div className="credential-row"><LockKeyhole/><ServerName profile={profile}/></div>
+      {password?<>
+        <div className="field">SSH 密码
+          <pre tabIndex={0} aria-label="SSH 密码" dir="ltr">{password}</pre>
+        </div>
+        <p className="hint">30 秒后或切换到其他窗口时自动隐藏。</p>
+      </>:<form id="view-password" autoComplete="off" noValidate onSubmit={verify} onInput={()=>setError('')}>
+        <Password label="管理员密码" name="admin" hint="输入管理员密码以查看 SSH 密码" focus disabled={busy}/>
+        {error&&<p className="error" role="alert">{error}</p>}
+      </form>}
+    </div>
+    <footer>
+      <button className="secondary" type="button" onClick={close}>{password?'关闭':'取消'}</button>
+      {!password&&<button className="primary" type="submit" form="view-password" disabled={busy}>
+        {busy?<LoaderCircle className="spin"/>:<Eye/>}{busy?'正在验证…':'查看密码'}
+      </button>}
+    </footer>
+  </Dialog>
 }
 
 type SecurityProps={

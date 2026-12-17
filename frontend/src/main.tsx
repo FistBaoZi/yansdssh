@@ -7,7 +7,7 @@ import { Editor, Question, Settings as Preferences, Transfers, type Edit } from 
 import { Workspace } from './Workspace'
 import { RemoteFiles } from './RemoteFiles'
 import type { TerminalChange } from './Reconnect'
-import { UnlockScreen, Security } from './Account'
+import { UnlockScreen, Security, SessionPassword } from './Account'
 import type { ConnectionAuth } from './api'
 import { Landscape } from './Landscape'
 import { AppUpdate } from './AppUpdate'
@@ -49,6 +49,7 @@ function App({locked}:{locked:()=>void}){
     setActive(first)
   }
   const [edit,setEdit]=useState<Edit>()
+  const [passwordProfile,setPasswordProfile]=useState<Profile>()
   const [dialog,setDialog]=useState<'settings'|'shortcuts'|'transfers'|'security'>()
   const [prompts,setPrompts]=useState<Prompt[]>([])
   const [jobs,setJobs]=useState<Job[]>([])
@@ -267,7 +268,7 @@ function App({locked}:{locked:()=>void}){
       </div>
       <div id="sessions-panel" className="sidebar-panel" role="tabpanel" aria-labelledby="tab-sessions" hidden={sidebarTab!=='sessions'}>
         <SessionDirectory ref={directory} library={library} connect={connectProfile} options={login}
-          edit={setEdit} remove={remove} reload={reload} ask={ask} notify={notify}/>
+          viewPassword={setPasswordProfile} edit={setEdit} remove={remove} reload={reload} ask={ask} notify={notify}/>
       </div>
       <div id="files-panel" className="sidebar-panel" role="tabpanel" aria-labelledby="tab-files" hidden={sidebarTab!=='files'}>
         {tabs.map(tab=><RemoteFiles key={tab.id} tab={tab} open={filesOpen&&tab.id===active} fileSearch={fileSearch}
@@ -351,6 +352,7 @@ function App({locked}:{locked:()=>void}){
         filesOpen={filesOpen&&active===t.id} showFiles={()=>{activate(t.id);showSidebar('files')}}/>)}
     </main>
     {edit&&<Editor edit={edit} groups={library.groups} close={()=>setEdit(undefined)} submit={submit}/>}
+    {passwordProfile&&<SessionPassword profile={passwordProfile} close={()=>setPasswordProfile(undefined)}/>}
     {dialog==='security'&&<Security library={library} ask={ask} close={()=>setDialog(undefined)} reload={reload} lock={lock}/>}
     {(dialog==='settings'||dialog==='shortcuts')&&<Preferences library={library} reload={reload} close={()=>setDialog(undefined)} size={fontSize}
       autoRetry={autoRetry} setAutoRetry={v=>{setAutoRetry(v);localStorage.setItem('auto-retry',v?'on':'off')}}
