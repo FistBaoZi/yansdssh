@@ -38,6 +38,32 @@ func TestSuspectSelectionAndPersistence(t *testing.T) {
 	}
 }
 
+func TestInvalidAccountBatch(t *testing.T) {
+	attempts := []remote.LoginAttempt{
+		{Source: "192.0.2.8", Result: "invalid", User: "test"},
+		{Source: "192.0.2.8", Result: "invalid", User: "ftp"},
+		{Source: "192.0.2.9", Result: "failed"},
+		{Source: "2001:db8::1", Result: "invalid"},
+		{Source: "192.0.2.10", Result: "invalid"},
+	}
+	selection := []string{"192.0.2.8", "::ffff:192.0.2.8", "192.0.2.9", "2001:DB8::1", "192.0.2.11"}
+	want := []string{"192.0.2.8", "2001:db8::1"}
+	got, skipped, err := invalidSources(selection, nil, attempts)
+	if err != nil || skipped != 2 || !slices.Equal(got, want) {
+		t.Fatal(got, skipped, err)
+	}
+	if _, _, err := invalidSources([]string{"192.0.2.9"}, nil, attempts); err == nil {
+		t.Fatal("ordinary failures must not qualify")
+	}
+	attempts = append(attempts, remote.LoginAttempt{Source: "192.0.2.8", User: "dev", Result: "accepted"})
+	if got, _, err := invalidSources(selection, []string{"192.0.2.9"}, attempts); err == nil || len(got) > 0 {
+		t.Fatal("new success needs review")
+	}
+	if got, _, err := invalidSources(selection, []string{"192.0.2.8"}, attempts); err != nil || !slices.Equal(got, want) {
+		t.Fatal(got, err)
+	}
+}
+
 func TestSyncSources(t *testing.T) {
 	local := []BlockedIP{{Source: "192.0.2.1"}, {Source: "2001:db8::2"}}
 	for _, sources := range [][]string{nil, {"192.0.2.10"}, {"192.0.2.1", "192.0.2.1"}, {"192.0.2.1", "no"}} {

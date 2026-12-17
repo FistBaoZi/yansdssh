@@ -70,7 +70,7 @@ export function BootReport({data}:{data:BootHistory}){
   </>
 }
 
-const filters=['全部','成功','失败'] as const
+const filters=['全部','成功','失败','无效账号'] as const
 const resultNames={accepted:'成功',failed:'失败',invalid:'无效账号'}
 const methods=new Map([['password','密码'],['publickey','公钥'],['pam','PAM'],['keyboard-interactive/pam','交互式 / PAM']])
 
@@ -91,8 +91,11 @@ export function LoginReport({data,suspects,setSuspects,firewall}:{
   const matchingSources=sources.filter(row=>row.source.includes(search)||row.users?.some(user=>user.toLowerCase().includes(search)))
   const matches=attempts.filter(a=>a.user.toLowerCase().includes(search)||a.source.toLowerCase().includes(search))
   const success=matches.filter(a=>a.result==='accepted').length
-  const counts=[matches.length,success,matches.length-success]
-  const rows=matches.filter(a=>result==='全部'||(result==='成功')===(a.result==='accepted'))
+  const invalid=matches.filter(a=>a.result==='invalid')
+  const counts=[matches.length,success,matches.length-success,invalid.length]
+  const rows=result==='无效账号'?invalid:matches.filter(a=>result==='全部'||(result==='成功')===(a.result==='accepted'))
+  const batch=suspects?'suspects':result==='成功'?undefined:'invalid'
+  const targets=suspects?matchingSources:invalid.map(({source})=>({source,successes:successes.get(source)??0}))
   return <>
     <HistoryOrigin session={data.session} timezone={data.timezone}/>
     {data.notice&&<p className="history-notice">{data.notice}</p>}
@@ -118,7 +121,7 @@ export function LoginReport({data,suspects,setSuspects,firewall}:{
     {suspects?<small>最近 200 条记录中，同一 IP 在任意 10 分钟内至少失败 5 次（含无效账号）即标记。</small>:
       <small>{data.source&&data.source+' · '}最多显示最近 200 次，失败含无效账号。账号和 IP 无法确认操作者身份。
         {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>}
-    <LoginActions rows={suspects?matchingSources:undefined} firewall={firewall} filtered={!!search}/>
+    <LoginActions kind={batch} rows={targets} firewall={firewall} filtered={!!search}/>
     {suspects?<SuspectList rows={matchingSources} firewall={firewall} filtered={!!search}/>:
       <div className="report-scroll" key={result+':'+search}>
       {rows.length?<table className="login-table attempts" aria-label="SSH 登录尝试">

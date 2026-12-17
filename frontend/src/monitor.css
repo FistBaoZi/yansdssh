@@ -37,7 +37,9 @@
 .auto-block button[aria-checked=true] span::after{transform:translateX(13px);background:#132925}
 .auto-block button:hover:not(:disabled){color:white}
 .login-tools{justify-content:space-between}
-.login-tools .segment{width:clamp(405px,62%,460px)}
+.login-tools .segment{width:clamp(465px,68%,510px)}
+.login-tools:not(.ufw-tools) .segment button{white-space:nowrap}
+.login-tools:not(.ufw-tools) .segment button:nth-child(4){flex:1.4}
 .login-tools .suspect-filter{flex:1.9;color:#eec690;gap:5px}
 .login-tools .suspect-filter[aria-pressed=true]{background:#402f27;color:#ffca88}
 .marked-ip{display:inline-flex;vertical-align:middle;margin-left:5px;color:#f8ba78}
@@ -85,7 +87,7 @@
 .ufw-origin small{margin-left:auto}
 .ufw-actions,.ufw-info,.ufw-pages,.ufw-scope{display:flex;gap:8px;align-items:center;font-size:13px;overflow-wrap:anywhere}
 .ufw-scope{font-size:12px}
-.ufw-scope .block-ip{margin-left:auto}
+.ufw-scope .block-ip{margin-left:auto;white-space:nowrap;flex-shrink:0}
 .ufw-info{user-select:text}
 .ufw-actions button{height:32px;padding-inline:12px;font-size:13px}
 .ufw-actions button:last-child{margin-left:auto}

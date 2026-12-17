@@ -129,11 +129,12 @@ export function useFirewall(view:View,id:string){
         data?.session+'\n'+source,'仍要拉黑',()=>apply(source,true))
     }else apply(source,true)
   }
-  function blockSuspects(candidates:Map<string,number>){
+  function blockSources(candidates:Map<string,number>,kind:'suspects'|'invalid'){
     if(!writable||!candidates.size)return
     const sources=[...candidates.keys()]
     const risky=sources.filter(ip=>candidates.get(ip))
-    const run=()=>change('拉黑 '+sources.length+' 个 IP',()=>api.BlockSuspects(id,sources),'批量拉黑完成，请核对服务器规则。')
+    const request=()=>kind==='invalid'?api.BlockInvalidIPs(id,sources,risky):api.BlockSuspects(id,sources)
+    const run=()=>change('拉黑 '+sources.length+' 个 IP',request,'批量拉黑完成，请核对服务器规则。')
     if(!risky.length)return run()
     confirm('有 '+risky.length+' 个 IP 曾成功登录',
       '即将拉黑 '+sources.length+' 个 IP，其中有成功登录记录的来源可能是多人共用的出口。'+scope,
@@ -173,7 +174,7 @@ export function useFirewall(view:View,id:string){
   },false)
   const loading=busy==='读取 UFW'||busy===checking||!!view&&view!==loadedView
   return {data,history,enabled,toggleAutoBlock,local,rules,ruleByIP,protectedReason,error,message,busy,time,loading,writing:!!busy&&!loading,writable,prompt,
-    refresh,blockCandidate,block,blockSuspects,unblock,sync,forget,importIPs,exportIPs}
+    refresh,blockCandidate,block,blockSources,unblock,sync,forget,importIPs,exportIPs}
 }
 
 export type Firewall=ReturnType<typeof useFirewall>
@@ -204,19 +205,19 @@ export function LoginBlock({source,successes,firewall:f}:{
     onClick={()=>f.block(source,successes)}><Ban/>拉黑</button>
 }
 
-export function LoginActions({rows,firewall:f,filtered}:{
-  rows?:LoginHistory['suspects'];firewall:Firewall;filtered:boolean
+export function LoginActions({rows,kind,firewall:f,filtered}:{
+  rows:{source:string;successes:number}[];kind?:'suspects'|'invalid';firewall:Firewall;filtered:boolean
 }){
   const candidates=new Map<string,number>()
-  for(const {source,successes} of rows??[]){
+  for(const {source,successes} of rows){
     if(f.blockCandidate(source))candidates.set(source,Math.max(successes,candidates.get(source)??0))
   }
   return <>
     <div className="ufw-scope">
-      <ShieldAlert/><span>拉黑将封禁所选 IP 的所有入站端口和协议，直至手动解封，并记入本机封禁库。{rows&&filtered&&'一键拉黑仅处理搜索结果。'}</span>
-      {rows&&<button className="block-ip" disabled={!f.writable||!candidates.size}
-        title="跳过已封禁和受保护的 IP" onClick={()=>f.blockSuspects(candidates)}>
-        <Ban/>一键拉黑{f.writable?' ('+candidates.size+')':''}
+      <ShieldAlert/><span>拉黑将封禁全部入站端口和协议，直至手动解封，并记入本机库。{kind&&filtered&&'一键拉黑仅处理搜索结果。'}</span>
+      {kind&&<button className="block-ip" disabled={!f.writable||!candidates.size}
+        title={kind==='invalid'?'只拉黑出现过无效账号的来源 IP，跳过已封禁和受保护的 IP':'跳过已封禁和受保护的 IP'} onClick={()=>f.blockSources(candidates,kind)}>
+        <Ban/>{kind==='invalid'?'一键拉黑无效账号 IP':'一键拉黑'}{f.writable?' ('+candidates.size+')':''}
       </button>}
     </div>
     <Feedback firewall={f}/>

@@ -45,6 +45,7 @@ const (
 	unblockSingle
 	syncLocal
 	blockSuspects
+	blockInvalid
 )
 
 func (a *App) SetIPBlocked(id, source string, blocked bool) (FirewallReport, error) {
@@ -56,18 +57,50 @@ func (a *App) SetIPBlocked(id, source string, blocked bool) (FirewallReport, err
 	if !blocked {
 		op = unblockSingle
 	}
-	return a.applyBlocks(id, []string{ip}, op)
+	return a.applyBlocks(id, []string{ip}, op, nil)
 }
 
 func (a *App) SyncBlockedIPs(id string, sources []string) (FirewallReport, error) {
-	return a.applyBlocks(id, sources, syncLocal)
+	return a.applyBlocks(id, sources, syncLocal, nil)
 }
 
 func (a *App) BlockSuspects(id string, sources []string) (FirewallReport, error) {
 	if len(sources) == 0 || len(sources) > 200 {
 		return FirewallReport{}, errors.New("请刷新疑似暴力破解列表后重试")
 	}
-	return a.applyBlocks(id, sources, blockSuspects)
+	return a.applyBlocks(id, sources, blockSuspects, nil)
+}
+
+// A previously unknown success may appear while the login page is open.
+// Require a new review before blocking a shared source in that case.
+func (a *App) BlockInvalidIPs(id string, sources, confirmed []string) (FirewallReport, error) {
+	if len(sources) == 0 || len(sources) > 200 || len(confirmed) > len(sources) {
+		return FirewallReport{}, errors.New("请刷新无效账号记录后重试")
+	}
+	return a.applyBlocks(id, sources, blockInvalid, confirmed)
+}
+
+func invalidSources(sources, confirmed []string, attempts []remote.LoginAttempt) ([]string, int, error) {
+	allowed := make(map[string]bool)
+	success := make(map[string]bool)
+	for _, row := range attempts {
+		switch row.Result {
+		case "invalid":
+			allowed[row.Source] = true
+		case "accepted":
+			success[row.Source] = true
+		}
+	}
+	for _, ip := range confirmed {
+		delete(success, ip)
+	}
+	selected, skipped, err := reviewedSources(sources, allowed)
+	for _, ip := range selected {
+		if success[ip] {
+			return nil, 0, fmt.Errorf("%s 新增了成功登录记录，请刷新后确认是否拉黑", ip)
+		}
+	}
+	return selected, skipped, err
 }
 
 // Intersect the displayed selection with a fresh reading from this session.
@@ -77,6 +110,10 @@ func suspectSources(sources []string, current []remote.BruteForceSource) ([]stri
 	for _, row := range current {
 		allowed[row.Source] = true
 	}
+	return reviewedSources(sources, allowed)
+}
+
+func reviewedSources(sources []string, allowed map[string]bool) ([]string, int, error) {
 	seen := make(map[string]bool, len(sources))
 	var selected []string
 	for _, source := range sources {
@@ -90,7 +127,7 @@ func suspectSources(sources []string, current []remote.BruteForceSource) ([]stri
 		seen[ip] = true
 	}
 	if len(selected) == 0 {
-		return nil, 0, errors.New("所选 IP 已不在当前疑似暴力破解列表中，请刷新后重试")
+		return nil, 0, errors.New("所选 IP 已不符合当前列表条件，请刷新后重试")
 	}
 	return selected, len(seen) - len(selected), nil
 }
@@ -116,7 +153,7 @@ func syncSources(sources []string, local []BlockedIP) ([]string, error) {
 	return out, nil
 }
 
-func (a *App) applyBlocks(id string, sources []string, op blockOperation) (FirewallReport, error) {
+func (a *App) applyBlocks(id string, sources []string, op blockOperation, confirmed []string) (FirewallReport, error) {
 	if !a.firewallMu.TryLock() {
 		return FirewallReport{}, errors.New("另一项 UFW 操作正在进行，请稍后重试")
 	}
@@ -133,13 +170,17 @@ func (a *App) applyBlocks(id string, sources []string, op blockOperation) (Firew
 	switch op {
 	case syncLocal:
 		sources, err = syncSources(sources, local)
-	case blockSuspects:
+	case blockSuspects, blockInvalid:
 		var history remote.LoginHistory
 		history, err = s.client.LoginHistory(s.ctx)
 		if err != nil {
 			return FirewallReport{}, err
 		}
-		sources, skipped, err = suspectSources(sources, history.Suspects)
+		if op == blockInvalid {
+			sources, skipped, err = invalidSources(sources, confirmed, history.Attempts)
+		} else {
+			sources, skipped, err = suspectSources(sources, history.Suspects)
+		}
 	}
 	if err != nil {
 		return FirewallReport{}, err
@@ -149,7 +190,7 @@ func (a *App) applyBlocks(id string, sources []string, op blockOperation) (Firew
 		return FirewallReport{}, err
 	}
 	if skipped > 0 {
-		message += fmt.Sprintf("另有 %d 个 IP 已不在最新疑似列表中，已跳过。", skipped)
+		message += fmt.Sprintf("另有 %d 个 IP 已不符合列表条件，已跳过。", skipped)
 	}
 	return a.finishFirewall(id, s, state, message, op != syncLocal)
 }
