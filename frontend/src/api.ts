@@ -66,6 +66,8 @@ export type ConfigImportResult={
 interface API {
   BootHistory(id:string):Promise<BootHistory>
   LoginHistory(id:string):Promise<LoginHistory>
+  CheckLoginProtection(id:string):Promise<{history:LoginHistory;firewall:FirewallReport;enabled:boolean}>
+  SetAutoBlock(id:string,enabled:boolean):Promise<void>
   FirewallStatus(id:string):Promise<FirewallReport>
   SetIPBlocked(id:string,source:string,blocked:boolean):Promise<FirewallReport>
   BlockSuspects(id:string,sources:string[]):Promise<FirewallReport>

@@ -28,6 +28,14 @@
 .monitor-list>*{flex-shrink:0}
 .monitor-list .history-notice,.monitor-list .monitor-error{margin:0}
 .report-scroll{flex:1;min-height:130px;overflow:auto;overscroll-behavior:contain}
+.auto-block{display:flex;align-items:center;gap:12px}
+.auto-block button{height:26px;font-size:13px;color:#c2cedb;border-radius:6px}
+.auto-block button span{width:31px;height:18px;padding:3px;background:#526275;border-radius:10px}
+.auto-block button span::after{content:"";display:block;width:12px;height:12px;border-radius:50%;background:#e1e9f3}
+.auto-block button[aria-checked=true]{color:var(--mint)}
+.auto-block button[aria-checked=true] span{background:var(--mint)}
+.auto-block button[aria-checked=true] span::after{transform:translateX(13px);background:#132925}
+.auto-block button:hover:not(:disabled){color:white}
 .login-tools{justify-content:space-between}
 .login-tools .segment{width:clamp(405px,62%,460px)}
 .login-tools .suspect-filter{flex:1.9;color:#eec690;gap:5px}

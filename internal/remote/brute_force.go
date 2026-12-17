@@ -12,12 +12,13 @@ const (
 )
 
 type BruteForceSource struct {
-	Source    string   `json:"source"`
-	Failures  int      `json:"failures"`
-	Peak      int      `json:"peak"`
-	Successes int      `json:"successes"`
-	Users     []string `json:"users"`
-	LastTime  string   `json:"lastTime"`
+	Source       string   `json:"source"`
+	Failures     int      `json:"failures"`
+	Peak         int      `json:"peak"`
+	Successes    int      `json:"successes"`
+	Users        []string `json:"users"`
+	LastTime     string   `json:"lastTime"`
+	AutoEligible bool     `json:"-"`
 }
 
 // detectBruteForce takes deduplicated attempts before conversion to display
@@ -27,6 +28,7 @@ func detectBruteForce(attempts []LoginAttempt, clock serverClock) []BruteForceSo
 		BruteForceSource
 		times  []time.Time
 		latest time.Time
+		recent int
 	}
 	byIP := make(map[string]*activity)
 	for _, a := range attempts {
@@ -44,6 +46,9 @@ func detectBruteForce(attempts []LoginAttempt, clock serverClock) []BruteForceSo
 		case "failed", "invalid":
 			group.Failures++
 			if stamp, _ := clock.loginInstant(a.Time); !stamp.IsZero() {
+				if age := clock.now.Sub(stamp); !clock.now.IsZero() && age >= 0 && age <= bruteForceWindow {
+					group.recent++
+				}
 				group.times = append(group.times, stamp)
 				if stamp.After(group.latest) {
 					group.latest, group.LastTime = stamp, a.Time
@@ -68,6 +73,7 @@ func detectBruteForce(attempts []LoginAttempt, clock serverClock) []BruteForceSo
 			group.Peak = max(group.Peak, end-start+1)
 		}
 		if group.Peak >= bruteForceThreshold {
+			group.AutoEligible = group.recent >= bruteForceThreshold && group.Successes == 0
 			group.LastTime = clock.loginTime(group.LastTime)
 			result = append(result, group.BruteForceSource)
 		}

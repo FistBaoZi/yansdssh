@@ -1,41 +1,90 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Ban, ChevronRight, ListRestart, LoaderCircle, Plus, Search, ShieldAlert } from 'lucide-react'
 import { api, errorText, monitorClock, type FirewallReport, type LoginHistory, type Prompt } from './api'
 import { Dialog } from './Dialogs'
 
 const scope='UFW 将拒绝所选 IP 对当前服务器所有端口、所有协议的入站访问，直到解除封禁。'
+type View='login'|'ufw'|undefined
+const checking='检查 SSH 登录'
 
 // The two views use one snapshot and one operation slot per open connection.
 // Don't let a delayed read overwrite a write or allow a retry on uncertain state.
-export function useFirewall(active:boolean,id:string){
+export function useFirewall(view:View,id:string){
   const [data,setData]=useState<FirewallReport>()
+  const [history,setHistory]=useState<LoginHistory>()
+  const [enabled,setEnabled]=useState<boolean>()
+  const [loadedView,setLoadedView]=useState<View>()
   const [error,setError]=useState('')
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState('')
   const [time,setTime]=useState('')
   const [prompt,setPrompt]=useState<Prompt>()
   const pending=useRef(false)
+  const confirming=useRef(false)
+  const mounted=useRef(false)
+  useLayoutEffect(()=>{
+    mounted.current=true
+    return ()=>{mounted.current=false}
+  },[])
   const operate=useCallback(async(name:string,run:()=>Promise<void>,remote=true)=>{
-    if(pending.current)return
+    if(!mounted.current||pending.current||confirming.current)return
     pending.current=true
     setBusy(name)
     setError('')
     setMessage('')
     try{
       await run()
-      if(remote)setTime(monitorClock.format())
+      if(mounted.current&&remote)setTime(monitorClock.format())
     }catch(e){
+      if(!mounted.current)return
       setError(errorText(e))
       if(remote)setData(prev=>prev&&{...prev,active:false,notice:'请刷新并核对服务器的 UFW 状态。'})
     }finally{
       pending.current=false
-      setBusy('')
+      if(mounted.current)setBusy('')
     }
   },[])
-  const refresh=useCallback(()=>operate('读取 UFW',async()=>{
-    setData(await api.FirewallStatus(id))
-  }),[id,operate])
-  useEffect(()=>{if(active)void refresh()},[active,refresh])
+  // The backend performs the entire check, including any automatic blocks.
+  const check=useCallback(async()=>{
+    const result=await api.CheckLoginProtection(id)
+    if(!mounted.current)return
+    setHistory(result.history)
+    setEnabled(result.enabled)
+    setData(result.firewall)
+    setMessage(result.firewall.message)
+  },[id])
+  const refresh=useCallback(()=>{
+    if(view==='login')return operate(checking,check)
+    if(view==='ufw')return operate('读取 UFW',async()=>{
+      const status=await api.FirewallStatus(id)
+      if(mounted.current)setData(status)
+    })
+  },[id,view,operate,check])
+  // Wait for a previous view's request when switching pages during a read.
+  useEffect(()=>{
+    if(!view){setLoadedView(undefined);return}
+    if(loadedView===view||busy||prompt)return
+    setLoadedView(view)
+    void refresh()
+  },[view,loadedView,busy,prompt,refresh])
+  useLayoutEffect(()=>{
+    if(view!=='login'||!enabled||loadedView!==view)return
+    const timer=window.setInterval(refresh,30000)
+    return ()=>window.clearInterval(timer)
+  },[view,loadedView,enabled,refresh])
+
+  const stale=loadedView!==view||!!busy||!!prompt
+  function toggleAutoBlock(){
+    if(view!=='login'||enabled===undefined||stale)return
+    const next=!enabled
+    void operate(next?'开启自动封禁':'关闭自动封禁',async()=>{
+      await api.SetAutoBlock(id,next)
+      if(!mounted.current)return
+      setEnabled(next)
+      if(next)await check()
+      else setMessage('已关闭自动封禁，已有封禁仍然保留。')
+    },next)
+  }
 
   const rules=data?.rules??[]
   const local=data?.local??[]
@@ -49,9 +98,13 @@ export function useFirewall(active:boolean,id:string){
   function blockCandidate(source:string){
     return !!source&&!ruleByIP.has(source)&&!protectedReason(source)
   }
-  const writable=!!(data?.active&&data.clientIP&&data.serverIP)&&!busy&&!error&&!prompt
+  const writable=!!(view&&data?.active&&data.clientIP&&data.serverIP)&&!stale&&!error
   function confirm(title:string,detail:string,code:string,action:string,run:()=>void){
+    if(pending.current||confirming.current)return
+    confirming.current=true
     setPrompt({kind:'danger',id:'firewall',title,detail,code,action,answer:ok=>{
+      if(!confirming.current||!mounted.current)return
+      confirming.current=false
       setPrompt(undefined)
       if(ok)run()
     }})
@@ -60,6 +113,7 @@ export function useFirewall(active:boolean,id:string){
     if(!writable)return
     void operate(name,async()=>{
       const result=await request()
+      if(!mounted.current)return
       setData(result)
       setMessage(result.message||fallback)
     })
@@ -87,7 +141,7 @@ export function useFirewall(active:boolean,id:string){
       '仍要拉黑',run)
   }
   function unblock(source:string){
-    confirm('解除当前服务器上的封禁？','只移除本工具在当前服务器上添加的规则。本机封禁库中的记录会保留，下次同步可能重新封禁。',
+    confirm('解除当前服务器上的封禁？','只移除本工具在当前服务器上添加的规则。本机记录会保留，下次同步或自动检查时可能重新封禁。',
       data?.session+'\n'+source,'解除封禁',()=>apply(source,false))
   }
   function sync(sources:string[],accepted:Set<string>){
@@ -117,8 +171,8 @@ export function useFirewall(active:boolean,id:string){
     const path=await api.ExportBlockedIPs()
     if(path)setMessage('已导出本机封禁库到 '+path)
   },false)
-  const loading=busy==='读取 UFW'
-  return {data,local,rules,ruleByIP,protectedReason,error,message,busy,time,loading,writing:!!busy&&!loading,writable,prompt,
+  const loading=busy==='读取 UFW'||busy===checking||!!view&&view!==loadedView
+  return {data,history,enabled,toggleAutoBlock,local,rules,ruleByIP,protectedReason,error,message,busy,time,loading,writing:!!busy&&!loading,writable,prompt,
     refresh,blockCandidate,block,blockSuspects,unblock,sync,forget,importIPs,exportIPs}
 }
 
@@ -141,17 +195,17 @@ function RuleState({source,firewall:f}:{source:string;firewall:Firewall}){
   return <>{f.protectedReason(source)||'待同步'}</>
 }
 
-export function LoginBlock({source,successes,firewall:f,stale}:{
-  source:string;successes:number;firewall:Firewall;stale:boolean
+export function LoginBlock({source,successes,firewall:f}:{
+  source:string;successes:number;firewall:Firewall
 }){
   if(!source)return <>—</>
   if(!f.blockCandidate(source))return <RuleState source={source} firewall={f}/>
-  return <button className="block-ip" aria-label={'拉黑 '+source} title={scope} disabled={!f.writable||stale}
+  return <button className="block-ip" aria-label={'拉黑 '+source} title={scope} disabled={!f.writable}
     onClick={()=>f.block(source,successes)}><Ban/>拉黑</button>
 }
 
-export function LoginActions({rows,firewall:f,stale,filtered}:{
-  rows?:LoginHistory['suspects'];firewall:Firewall;stale:boolean;filtered:boolean
+export function LoginActions({rows,firewall:f,filtered}:{
+  rows?:LoginHistory['suspects'];firewall:Firewall;filtered:boolean
 }){
   const candidates=new Map<string,number>()
   for(const {source,successes} of rows??[]){
@@ -160,17 +214,17 @@ export function LoginActions({rows,firewall:f,stale,filtered}:{
   return <>
     <div className="ufw-scope">
       <ShieldAlert/><span>拉黑将封禁所选 IP 的所有入站端口和协议，直至手动解封，并记入本机封禁库。{rows&&filtered&&'一键拉黑仅处理搜索结果。'}</span>
-      {rows&&<button className="block-ip" disabled={!f.writable||stale||!candidates.size}
+      {rows&&<button className="block-ip" disabled={!f.writable||!candidates.size}
         title="跳过已封禁和受保护的 IP" onClick={()=>f.blockSuspects(candidates)}>
-        <Ban/>一键拉黑{f.writable&&!stale?' ('+candidates.size+')':''}
+        <Ban/>一键拉黑{f.writable?' ('+candidates.size+')':''}
       </button>}
     </div>
     <Feedback firewall={f}/>
   </>
 }
 
-export function SuspectList({rows,firewall:f,stale,filtered}:{
-  rows:LoginHistory['suspects'];firewall:Firewall;stale:boolean;filtered:boolean
+export function SuspectList({rows,firewall:f,filtered}:{
+  rows:LoginHistory['suspects'];firewall:Firewall;filtered:boolean
 }){
   return <div className="report-scroll">
       {rows.length?<table className="login-table suspects" aria-label="疑似暴力破解来源">
@@ -182,7 +236,7 @@ export function SuspectList({rows,firewall:f,stale,filtered}:{
             <td dir="ltr">{source}{successes>0&&<small className="ufw-warn">曾成功登录 {successes} 次</small>}</td>
             <td><b>{row.failures}</b> / {row.peak}</td>
             <td><bdi title={users}>{users}</bdi></td><td dir="ltr">{row.lastTime}</td>
-            <td><LoginBlock source={source} successes={successes} firewall={f} stale={stale}/></td>
+            <td><LoginBlock source={source} successes={successes} firewall={f}/></td>
           </tr>
         })}</tbody>
       </table>:<p className="empty-note" role="status">{filtered?'没有符合筛选条件的来源。':'近期记录中没有达到标记条件的来源。'}</p>}

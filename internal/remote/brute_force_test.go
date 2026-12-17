@@ -5,7 +5,37 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestAutoBlockRequiresCurrentFailures(t *testing.T) {
+	clock := historyOutput{"serverTime": {"2026-12-17T00:02:00+08:00"}}.serverClock()
+	for _, tc := range []struct {
+		name              string
+		age               time.Duration
+		success, eligible bool
+	}{
+		{"active", 10 * time.Minute, false, true},
+		{"old burst", 10*time.Minute + time.Second, false, false},
+		{"future", -time.Second, false, false},
+		{"shared source", time.Minute, true, false},
+	} {
+		var rows []LoginAttempt
+		for range 5 {
+			rows = append(rows, LoginAttempt{Source: "192.0.2.8", Time: clock.now.Add(-tc.age).UTC().Format(time.RFC3339), Result: "failed"})
+		}
+		if tc.success {
+			rows = append(rows, LoginAttempt{Source: "192.0.2.8", Result: "accepted"})
+		}
+		got := detectBruteForce(rows, clock)
+		if len(got) != 1 || got[0].AutoEligible != tc.eligible {
+			t.Errorf("%s %+v", tc.name, got)
+		}
+		if detectBruteForce(rows, serverClock{})[0].AutoEligible {
+			t.Fatal("automatic action without a server clock")
+		}
+	}
+}
 
 func TestBruteForceAggregatesByIP(t *testing.T) {
 	const log = `2026-12-16T15:55:00Z sshd[11]: Invalid user gitlab from 192.0.2.1 port 2000

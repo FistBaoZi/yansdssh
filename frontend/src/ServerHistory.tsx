@@ -74,8 +74,8 @@ const filters=['全部','成功','失败'] as const
 const resultNames={accepted:'成功',failed:'失败',invalid:'无效账号'}
 const methods=new Map([['password','密码'],['publickey','公钥'],['pam','PAM'],['keyboard-interactive/pam','交互式 / PAM']])
 
-export function LoginReport({data,suspects,setSuspects,firewall,stale}:{
-  data:LoginHistory;suspects:boolean;setSuspects:(v:boolean)=>void;firewall:Firewall;stale:boolean
+export function LoginReport({data,suspects,setSuspects,firewall}:{
+  data:LoginHistory;suspects:boolean;setSuspects:(v:boolean)=>void;firewall:Firewall
 }){
   const [result,setResult]=useState<typeof filters[number]>('全部')
   const [query,setQuery]=useState('')
@@ -96,23 +96,30 @@ export function LoginReport({data,suspects,setSuspects,firewall,stale}:{
   return <>
     <HistoryOrigin session={data.session} timezone={data.timezone}/>
     {data.notice&&<p className="history-notice">{data.notice}</p>}
-    {attempts.length||suspects?<>
-      <div className="login-tools">
-        <div className="segment" role="group" aria-label="登录结果">
-          {filters.map((name,i)=><button key={name} disabled={firewall.writing} aria-pressed={!suspects&&result===name} onClick={()=>{setSuspects(false);setResult(name)}}>
-            {name} {counts[i]}
-          </button>)}
-          <button className="suspect-filter" disabled={firewall.writing} aria-pressed={suspects}
-            onClick={()=>setSuspects(true)}><ShieldAlert/>疑似暴力破解 {matchingSources.length}</button>
-        </div>
-        <label><Search/><input type="search" aria-label="搜索账号或来源 IP" placeholder="搜索账号或来源 IP"
-          disabled={firewall.writing} spellCheck={false} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <div className="auto-block">
+      <button role="switch" aria-label="自动封禁" aria-checked={firewall.enabled} aria-describedby="auto-block-guide"
+        disabled={firewall.loading||firewall.writing||!!firewall.prompt} onClick={firewall.toggleAutoBlock}
+        title="按服务器保存。关闭后保留已有封禁。">
+        <span/>自动封禁{firewall.enabled?'已开启':'已关闭'}
+      </button>
+      <small id="auto-block-guide">开启后仅在 SSH 登录页每 30 秒检查。最近 10 分钟失败至少 5 次且近期无成功登录的 IP 才会自动封禁。</small>
+    </div>
+    <div className="login-tools">
+      <div className="segment" role="group" aria-label="登录结果">
+        {filters.map((name,i)=><button key={name} disabled={firewall.writing} aria-pressed={!suspects&&result===name} onClick={()=>{setSuspects(false);setResult(name)}}>
+          {name} {counts[i]}
+        </button>)}
+        <button className="suspect-filter" disabled={firewall.writing} aria-pressed={suspects}
+          onClick={()=>setSuspects(true)}><ShieldAlert/>疑似暴力破解 {matchingSources.length}</button>
       </div>
-      {suspects?<small>最近 200 条记录中，同一 IP 在任意 10 分钟内至少失败 5 次（含无效账号）即标记。</small>:
-        <small>{data.source&&data.source+' · '}最多显示最近 200 次，失败含无效账号。账号和 IP 无法确认操作者身份。
-          {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>}
-      <LoginActions rows={suspects?matchingSources:undefined} firewall={firewall} stale={stale} filtered={!!search}/>
-      {suspects?<SuspectList rows={matchingSources} firewall={firewall} stale={stale} filtered={!!search}/>:
+      <label><Search/><input type="search" aria-label="搜索账号或来源 IP" placeholder="搜索账号或来源 IP"
+        disabled={firewall.writing} spellCheck={false} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    </div>
+    {suspects?<small>最近 200 条记录中，同一 IP 在任意 10 分钟内至少失败 5 次（含无效账号）即标记。</small>:
+      <small>{data.source&&data.source+' · '}最多显示最近 200 次，失败含无效账号。账号和 IP 无法确认操作者身份。
+        {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>}
+    <LoginActions rows={suspects?matchingSources:undefined} firewall={firewall} filtered={!!search}/>
+    {suspects?<SuspectList rows={matchingSources} firewall={firewall} filtered={!!search}/>:
       <div className="report-scroll" key={result+':'+search}>
       {rows.length?<table className="login-table attempts" aria-label="SSH 登录尝试">
         <thead><tr><th>登录时间（北京时间）</th><th>账号</th><th>来源 IP</th><th>认证方式</th><th>结果</th><th>UFW 操作</th></tr></thead>
@@ -121,10 +128,9 @@ export function LoginReport({data,suspects,setSuspects,firewall,stale}:{
             {marked.has(a.source)&&<button className="marked-ip" disabled={firewall.writing} title="疑似暴力破解，查看该来源" aria-label={'查看疑似暴力破解来源 '+a.source}
               onClick={()=>{setQuery(a.source);setSuspects(true)}}><ShieldAlert/></button>}</td>
           <td>{methods.get(a.method)??(a.method||'—')}</td><td data-result={a.result}>{resultNames[a.result]}</td>
-          <td><LoginBlock source={a.source} successes={successes.get(a.source)??0} firewall={firewall} stale={stale}/></td>
+          <td><LoginBlock source={a.source} successes={successes.get(a.source)??0} firewall={firewall}/></td>
         </tr>)}</tbody>
-      </table>:<p className="empty-note" role="status">没有符合筛选条件的登录记录。</p>}
+      </table>:<p className="empty-note" role="status">{attempts.length?'没有符合筛选条件的登录记录。':'在可读取的日志中未找到 SSH 登录记录。'}</p>}
       </div>}
-    </>:!data.notice&&<p className="empty-note" role="status">在可读取的日志中未找到 SSH 登录记录。</p>}
   </>
 }

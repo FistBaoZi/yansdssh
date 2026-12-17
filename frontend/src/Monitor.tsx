@@ -136,16 +136,9 @@ function ServerMonitor({monitor}:MonitorProps){
   const [page,setPage]=useState<'live'|'boot'|'login'|'ufw'>('live')
   const [suspects,setSuspects]=useState(false)
   const boot=useHistory(page==='boot',monitor.id,api.BootHistory)
-  const login=useHistory(page==='login',monitor.id,api.LoginHistory)
-  const showFirewall=page==='ufw'||page==='login'
-  const firewall=useFirewall(showFirewall,monitor.id)
-  const report=page==='live'?monitor:page==='boot'?boot:page==='login'?login:firewall
-  const {time,error}=report
-  const loading=report.loading||(showFirewall&&firewall.loading)
-  function refresh(){
-    void report.refresh()
-    if(page==='login')void firewall.refresh()
-  }
+  const firewall=useFirewall(page==='ufw'||page==='login'?page:undefined,monitor.id)
+  const login=firewall.history
+  const {time,error,loading,refresh}=page==='live'?monitor:page==='boot'?boot:firewall
   const {sample}=monitor
   const close=()=>{if(!firewall.writing)monitor.setOpen(false)}
   return <><Dialog title="服务器监控" icon={<Activity/>} close={close} kind={page==='live'?'server-monitor':'server-monitor history-monitor'}>
@@ -157,14 +150,13 @@ function ServerMonitor({monitor}:MonitorProps){
     </div>
     <div className={'monitor-scroll'+(page==='login'||page==='ufw'?' monitor-list':'')} key={page}>
       {page==='live'&&sample?.session&&<div className="monitor-host" title={sample.session}>{sample.session}</div>}
-      {page!=='ufw'&&error&&<div role="alert" className="monitor-error"><CircleAlert/><div>{error}</div></div>}
-      {page!=='ufw'&&loading&&!(page==='live'?sample:page==='boot'?boot.data:login.data)&&<div role="status" className="monitor-loading">
+      {page!=='ufw'&&!(page==='login'&&login)&&error&&<div role="alert" className="monitor-error"><CircleAlert/><div>{error}</div></div>}
+      {page!=='ufw'&&loading&&!(page==='live'?sample:page==='boot'?boot.data:login)&&<div role="status" className="monitor-loading">
         <LoaderCircle className="spin"/>正在读取{page==='live'?' Linux 服务器状态':page==='boot'?'启动和系统日志':' SSH 登录记录'}…
       </div>}
       {page==='boot'&&boot.data&&<BootReport data={boot.data}/>}
-      {page==='login'&&login.data&&<LoginReport data={login.data} suspects={suspects} setSuspects={setSuspects}
-        firewall={firewall} stale={login.loading||!!login.error}/>}
-      {page==='ufw'&&<FirewallPanel firewall={firewall} attempts={login.data?.attempts??[]}/>}
+      {page==='login'&&login&&<LoginReport data={login} suspects={suspects} setSuspects={setSuspects} firewall={firewall}/>}
+      {page==='ufw'&&<FirewallPanel firewall={firewall} attempts={login?.attempts??[]}/>}
       {page==='live'&&sample&&<>
         <div className="monitor-summary">
           <div>
@@ -194,10 +186,11 @@ function ServerMonitor({monitor}:MonitorProps){
     <footer>
       <div className="monitor-state" role="status">
         {time&&<span>北京时间 {time} 更新</span>}
-        {page==='live'?(error?'每分钟自动重试':'每 5 秒自动刷新'):'按需读取，可手动刷新'}
+        {page==='live'?(error?'每分钟自动重试':'每 5 秒自动刷新'):
+          page==='login'&&firewall.enabled?'每 30 秒检查所有来源':'按需读取，可手动刷新'}
       </div>
       <button className="secondary" disabled={loading||firewall.writing} onClick={refresh}>
-        <RefreshCw className={loading?'spin':''}/>{error||(showFirewall&&firewall.error)?'重试':'刷新'}
+        <RefreshCw className={loading?'spin':''}/>{error?'重试':'刷新'}
       </button>
       <button className="primary" onClick={close} disabled={firewall.writing}>完成</button>
     </footer>

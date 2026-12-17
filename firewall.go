@@ -20,6 +20,10 @@ func (a *App) FirewallStatus(id string) (FirewallReport, error) {
 	if err != nil {
 		return FirewallReport{}, err
 	}
+	return a.readFirewall(s)
+}
+
+func (a *App) readFirewall(s *session) (FirewallReport, error) {
 	local, err := a.store.blockedIPs()
 	if err != nil {
 		return FirewallReport{}, err
@@ -144,20 +148,24 @@ func (a *App) applyBlocks(id string, sources []string, op blockOperation) (Firew
 	if err != nil {
 		return FirewallReport{}, err
 	}
+	if skipped > 0 {
+		message += fmt.Sprintf("另有 %d 个 IP 已不在最新疑似列表中，已跳过。", skipped)
+	}
+	return a.finishFirewall(id, s, state, message, op != syncLocal)
+}
+
+func (a *App) finishFirewall(id string, s *session, state remote.FirewallState, message string, remember bool) (FirewallReport, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.sessions[id] != s || s.ctx.Err() != nil || a.loginEpoch != s.loginEpoch {
 		return FirewallReport{}, errOffline
 	}
-	if skipped > 0 {
-		message += fmt.Sprintf("另有 %d 个 IP 已不在最新疑似列表中，已跳过。", skipped)
-	}
-	if op != syncLocal && len(state.NewlyBlocked) > 0 {
+	if remember && len(state.NewlyBlocked) > 0 {
 		if saveErr := a.store.rememberBlockedIPs(state.NewlyBlocked, s.label); saveErr != nil {
 			message += "服务器已封禁，但写入本机封禁库失败。" + saveErr.Error()
 		}
 	}
-	local, err = a.store.blockedIPs()
+	local, err := a.store.blockedIPs()
 	if err != nil {
 		return FirewallReport{}, err
 	}
