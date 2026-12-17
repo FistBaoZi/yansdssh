@@ -116,13 +116,34 @@ func TestMonitorRejectsMalformedData(t *testing.T) {
 			t.Fatalf("不应接收 %q", bad)
 		}
 	}
-	ctx, cancel := context.WithCancelCause(t.Context())
-	defer cancel(nil)
-	out := &monitorWriter{cancel: cancel}
-	if _, err := out.Write(make([]byte, monitorMaxBytes)); err != nil {
-		t.Fatal(err)
+}
+
+func TestMonitorOutputLimits(t *testing.T) {
+	for _, tc := range []struct {
+		history bool
+		limit   int
+		want    error
+	}{
+		{false, 128 << 10, errMetricsOverflow},
+		{true, 512 << 10, errHistoryOverflow},
+	} {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer cancel(nil)
+		out := &monitorWriter{cancel: cancel, history: tc.history}
+		if _, err := out.Write(make([]byte, tc.limit)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := out.Write([]byte{1}); err != tc.want || context.Cause(ctx) != err || out.out.Len() != tc.limit {
+			t.Fatalf("未限制监控输出，预期上限 %d 字节", tc.limit)
+		}
 	}
-	if _, err := out.Write([]byte{1}); err != errMetricsOverflow || context.Cause(ctx) != err || out.out.Len() != monitorMaxBytes {
-		t.Fatal("未限制监控输出")
+}
+
+func TestReadMonitorRejectsUnknownCommand(t *testing.T) {
+	client := &Client{}
+	for _, command := range []string{"", "other", monitorCommand + " ", bootHistoryCommand + " ", loginHistoryCommand + " "} {
+		if out, err := client.readMonitor(t.Context(), command); err == nil || out != "" {
+			t.Fatal("监控通道接受了未定义的命令")
+		}
 	}
 }

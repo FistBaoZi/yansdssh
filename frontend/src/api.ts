@@ -43,10 +43,20 @@ export type Ask=(request:Omit<Prompt,'id'>)=>Promise<boolean>
 
 export type ConnectionAuth={secret:string;remember:boolean;useSaved:boolean}
 export type UpdateStatus={build:string;available:boolean;notes:string}
+export type BootHistory={
+  session:string; bootTime:string; serverTime:string; timezone:string
+  sections:{key:string;lines:string[];notice:string}[]
+}
+export type LoginHistory={
+  session:string; timezone:string; source:string; notice:string
+  attempts:{time:string;user:string;source:string;method:string;result:'accepted'|'failed'|'invalid'}[]
+}
 export type ConfigImportResult={
   profiles:number; groups:number; credentials:number; commands:number; bookmarks:number; skipped:number; conflicts:number
 }
 interface API {
+  BootHistory(id:string):Promise<BootHistory>
+  LoginHistory(id:string):Promise<LoginHistory>
   CheckForUpdates():Promise<UpdateStatus>
   InstallUpdate(build:string):Promise<void>
   AuthStatus():Promise<{configured:boolean;unlocked:boolean}>

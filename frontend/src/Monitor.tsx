@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, ArrowDown, ArrowUp, CircleAlert, Cpu, HardDrive, LoaderCircle, MemoryStick, RefreshCw, Network } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, CircleAlert, Cpu, HardDrive, History, LoaderCircle, MemoryStick, RefreshCw, Network, ShieldCheck } from 'lucide-react'
 import { api, bytes, errorText } from './api'
 import { Dialog } from './Dialogs'
+import { BootReport, LoginReport, monitorClock, useHistory } from './ServerHistory'
 import './monitor.css'
 
 type Usage={used:number;total:number}
@@ -44,7 +45,7 @@ export function useServerMonitor(id:string,active:boolean){
         }
         const sample=await pending.current.promise
         if(disposed)return
-        setReading({id,sample,time:new Date().toLocaleTimeString('zh-CN',{hour12:false})})
+        setReading({id,sample,time:monitorClock.format()})
       }catch(e){
         if(disposed)return
         delay=60000
@@ -80,7 +81,7 @@ type MonitorProps={monitor:ReturnType<typeof useServerMonitor>}
 export function MonitorButton({monitor}:MonitorProps){
   return <>
     <button type="button" title="服务器监控" aria-haspopup="dialog" className="icon" onClick={()=>monitor.setOpen(true)}><Activity/></button>
-    {monitor.open&&createPortal(<ServerMonitor monitor={monitor}/>,document.body)}
+    {monitor.open&&createPortal(<ServerMonitor key={monitor.id} monitor={monitor}/>,document.body)}
   </>
 }
 
@@ -131,14 +132,27 @@ function Meter({label,value}:{label:string;value:number}){
 }
 
 function ServerMonitor({monitor}:MonitorProps){
-  const {sample,error,time,loading,refresh}=monitor
+  const [page,setPage]=useState<'live'|'boot'|'login'>('live')
+  const boot=useHistory(page==='boot',monitor.id,api.BootHistory)
+  const login=useHistory(page==='login',monitor.id,api.LoginHistory)
+  const {time,error,loading,refresh}=page==='live'?monitor:page==='boot'?boot:login
+  const {sample}=monitor
   const close=()=>monitor.setOpen(false)
-  return <Dialog title="服务器监控" icon={<Activity/>} close={close} kind="server-monitor">
-    <div className="monitor-scroll">
-      {sample?.session&&<div className="monitor-host" title={sample.session}>{sample.session}</div>}
+  return <Dialog title="服务器监控" icon={<Activity/>} close={close} kind={page==='live'?'server-monitor':'server-monitor history-monitor'}>
+    <div className="segment monitor-pages" role="group" aria-label="监控内容">
+      <button data-initial aria-pressed={page==='live'} onClick={()=>setPage('live')}><Activity/>实时状态</button>
+      <button aria-pressed={page==='boot'} onClick={()=>setPage('boot')}><History/>重启排查</button>
+      <button aria-pressed={page==='login'} onClick={()=>setPage('login')}><ShieldCheck/>SSH 登录</button>
+    </div>
+    <div className="monitor-scroll" key={page}>
+      {page==='live'&&sample?.session&&<div className="monitor-host" title={sample.session}>{sample.session}</div>}
       {error&&<div role="alert" className="monitor-error"><CircleAlert/><div>{error}</div></div>}
-      {!sample&&loading&&!error&&<div role="status" className="monitor-loading"><LoaderCircle className="spin"/>正在读取 Linux 服务器状态…</div>}
-      {sample&&<>
+      {loading&&!(page==='live'?sample:page==='boot'?boot.data:login.data)&&<div role="status" className="monitor-loading">
+        <LoaderCircle className="spin"/>正在读取{page==='live'?' Linux 服务器状态':page==='boot'?'启动和系统日志':' SSH 登录记录'}…
+      </div>}
+      {page==='boot'&&boot.data&&<BootReport data={boot.data}/>}
+      {page==='login'&&login.data&&<LoginReport data={login.data}/>}
+      {page==='live'&&sample&&<>
         <div className="monitor-summary">
           <div>
             <h3><Cpu/>CPU 使用率</h3>
@@ -166,8 +180,8 @@ function ServerMonitor({monitor}:MonitorProps){
     </div>
     <footer>
       <div className="monitor-state" role="status">
-        {time&&<span>{time} 更新</span>}
-        {error?'每分钟自动重试':'每 5 秒自动刷新'}
+        {time&&<span>北京时间 {time} 更新</span>}
+        {page==='live'?(error?'每分钟自动重试':'每 5 秒自动刷新'):'按需读取，可手动刷新'}
       </div>
       <button className="secondary" disabled={loading} onClick={refresh}>
         <RefreshCw className={loading?'spin':''}/>{error?'重试':'刷新'}

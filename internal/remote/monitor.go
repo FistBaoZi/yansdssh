@@ -44,7 +44,10 @@ df -Pk -l 2>/dev/null || df -Pk / 2>/dev/null || :
 printf "YQ-END\n"
 '`
 
-const monitorMaxBytes = 128 << 10
+const (
+	monitorMaxBytes = 128 << 10
+	historyMaxBytes = 512 << 10
+)
 
 type Usage struct {
 	Used  int64 `json:"used"`
@@ -73,69 +76,98 @@ type Metrics struct {
 var (
 	errMetricsUnsupported = errors.New("无法读取监控数据。请确认服务器运行 Linux，允许独立执行命令并可读取 /proc。")
 	errMetricsOverflow    = errors.New("监控数据超出大小限制，请检查服务器挂载数量")
+	errHistoryUnsupported = errors.New("无法读取服务器日志。请确认服务器运行 Linux，允许独立执行命令并有日志读取权限。")
+	errHistoryOverflow    = errors.New("服务器日志超出大小限制")
 	// NewSession cannot be interrupted without closing the shared SSH transport.
-	// Keep one slot per connection until even a delayed channel open exits.
+	// Keep a slot per command and connection until even a delayed open exits.
 	monitoring sync.Map
 )
 
 type monitorWriter struct {
-	out    bytes.Buffer
-	cancel context.CancelCauseFunc
+	out     bytes.Buffer
+	cancel  context.CancelCauseFunc
+	history bool
 }
 
 func (w *monitorWriter) Write(p []byte) (int, error) {
-	if len(p) > monitorMaxBytes-w.out.Len() {
-		w.cancel(errMetricsOverflow)
-		return 0, errMetricsOverflow
+	limit, overflow := monitorMaxBytes, errMetricsOverflow
+	if w.history {
+		limit, overflow = historyMaxBytes, errHistoryOverflow
+	}
+	if len(p) > limit-w.out.Len() {
+		w.cancel(overflow)
+		return 0, overflow
 	}
 	return w.out.Write(p)
 }
 
 type monitorReply struct {
-	data Metrics
+	data string
 	err  error
 }
 
 func (c *Client) Monitor(parent context.Context) (Metrics, error) {
+	out, err := c.readMonitor(parent, monitorCommand)
+	if err != nil {
+		return Metrics{}, err
+	}
+	return parseMetrics(out)
+}
+
+func (c *Client) readMonitor(parent context.Context, command string) (string, error) {
+	var operation string
+	var duration time.Duration
+	switch command {
+	case monitorCommand:
+		operation, duration = "监控采样", 8*time.Second
+	case bootHistoryCommand, loginHistoryCommand:
+		operation, duration = "日志读取", 15*time.Second
+	default:
+		return "", errors.New("不支持的监控请求")
+	}
 	if c.closed() || parent.Err() != nil {
-		return Metrics{}, errClosed
+		return "", errClosed
 	}
-	if _, busy := monitoring.LoadOrStore(c, struct{}{}); busy {
-		return Metrics{}, errors.New("上次监控采样尚未结束，请稍后刷新")
+	slot := struct {
+		client  *Client
+		command string
+	}{c, command}
+	if _, busy := monitoring.LoadOrStore(slot, struct{}{}); busy {
+		return "", errors.New("上次" + operation + "尚未结束，请稍后刷新")
 	}
-	timeout, stop := context.WithTimeout(parent, 8*time.Second)
+	timeout, stop := context.WithTimeout(parent, duration)
 	defer stop()
 	ctx, cancel := context.WithCancelCause(timeout)
 	defer cancel(nil)
 	done := make(chan monitorReply, 1)
 	go func() {
-		data, err := c.sampleMetrics(ctx, cancel)
-		monitoring.Delete(c)
+		data, err := c.runMonitor(ctx, cancel, command)
+		monitoring.Delete(slot)
 		done <- monitorReply{data, err}
 	}()
 	var reply monitorReply
 	select {
 	case <-c.done:
-		return Metrics{}, errClosed
+		return "", errClosed
 	case <-ctx.Done():
 	case reply = <-done:
 	}
-	switch context.Cause(ctx) {
+	switch cause := context.Cause(ctx); cause {
 	case nil:
 		return reply.data, reply.err
 	case context.DeadlineExceeded:
-		return Metrics{}, errors.New("监控采样超时，请稍后刷新")
-	case errMetricsOverflow:
-		return Metrics{}, errMetricsOverflow
+		return "", errors.New(operation + "超时，请稍后刷新")
+	case errMetricsOverflow, errHistoryOverflow:
+		return "", cause
 	default:
-		return Metrics{}, errClosed
+		return "", errClosed
 	}
 }
 
-func (c *Client) sampleMetrics(ctx context.Context, cancel context.CancelCauseFunc) (Metrics, error) {
+func (c *Client) runMonitor(ctx context.Context, cancel context.CancelCauseFunc, command string) (string, error) {
 	channel, err := c.conn.NewSession()
 	if err != nil {
-		return Metrics{}, errors.New("无法打开监控通道，请检查服务器的会话数量限制")
+		return "", errors.New("无法打开监控通道，请检查服务器的会话数量限制")
 	}
 	// Only close this exec channel, never the terminal or SFTP transport.
 	stop := context.AfterFunc(ctx, func() { channel.Close() })
@@ -145,15 +177,19 @@ func (c *Client) sampleMetrics(ctx context.Context, cancel context.CancelCauseFu
 		}
 	}()
 	if ctx.Err() != nil {
-		return Metrics{}, errClosed
+		return "", errClosed
 	}
-	out := &monitorWriter{cancel: cancel}
+	history := command != monitorCommand
+	out := &monitorWriter{cancel: cancel, history: history}
 	channel.Stdout = out
-	channel.Stderr = &monitorWriter{cancel: cancel}
-	if err := channel.Run(monitorCommand); err != nil {
-		return Metrics{}, errMetricsUnsupported
+	channel.Stderr = &monitorWriter{cancel: cancel, history: history}
+	if err := channel.Run(command); err != nil {
+		if history {
+			return "", errHistoryUnsupported
+		}
+		return "", errMetricsUnsupported
 	}
-	return parseMetrics(out.out.String())
+	return out.out.String(), nil
 }
 
 func parseMetrics(output string) (Metrics, error) {

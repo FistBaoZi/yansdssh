@@ -56,7 +56,12 @@ func TestMonitorExecChannel(t *testing.T) {
 			}
 			defer conn.Close()
 			go ssh.DiscardRequests(requests)
-			for i := 0; i < 2; i++ {
+			for _, step := range []struct{ command, output string }{
+				{monitorCommand, sampleOutput},
+				{bootHistoryCommand, bootOutput},
+				{loginHistoryCommand, loginOutput},
+				{monitorCommand, ""},
+			} {
 				next := <-channels
 				if next == nil || next.ChannelType() != "session" {
 					return errors.New("没有独立的监控通道")
@@ -67,14 +72,14 @@ func TestMonitorExecChannel(t *testing.T) {
 				}
 				req := <-reqs
 				var payload struct{ Command string }
-				if req == nil || req.Type != "exec" || ssh.Unmarshal(req.Payload, &payload) != nil || payload.Command != monitorCommand {
+				if req == nil || req.Type != "exec" || ssh.Unmarshal(req.Payload, &payload) != nil || payload.Command != step.command {
 					return errors.New("采样命令与预期不同")
 				}
 				if err := req.Reply(true, nil); err != nil {
 					return err
 				}
-				if i == 0 {
-					if _, err := io.WriteString(channel, sampleOutput); err != nil {
+				if step.output != "" {
+					if _, err := io.WriteString(channel, step.output); err != nil {
 						return err
 					}
 					if _, err := channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0})); err != nil {
@@ -103,6 +108,12 @@ func TestMonitorExecChannel(t *testing.T) {
 	m, err := client.Monitor(t.Context())
 	if err != nil || m.CPU != 25 || len(m.Disks) != 2 {
 		t.Fatalf("采样失败 %+v %v", m, err)
+	}
+	if boot, err := client.BootHistory(t.Context()); err != nil || boot.Timezone != "Asia/Shanghai" {
+		t.Fatalf("读取启动记录失败 %+v %v", boot, err)
+	}
+	if login, err := client.LoginHistory(t.Context()); err != nil || len(login.Attempts) != 2 {
+		t.Fatalf("读取登录记录失败 %+v %v", login, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

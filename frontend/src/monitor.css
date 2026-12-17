@@ -1,5 +1,46 @@
 .server-monitor[open]{display:flex;flex-direction:column;overflow:hidden;width:min(508px,92vw);font-variant-numeric:tabular-nums}
 .server-monitor .dialog-head,.server-monitor footer{flex-shrink:0}
+.monitor-pages{flex-shrink:0;margin:16px 22px 0}
+.server-monitor.history-monitor[open]{width:min(788px,94vw);height:min(680px,calc(100vh - 42px))}
+.history-monitor .monitor-scroll{flex:1}
+.history-monitor .monitor-error{margin-bottom:12px}
+.history-monitor .monitor-loading{height:100%}
+.history-monitor .empty-note{color:#a8b7c6;min-height:128px}
+.history-notice{font-size:13px;color:#eec690;line-height:1.6;overflow-wrap:anywhere;user-select:text;margin-top:10px}
+.boot-times{margin:14px 0 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.boot-times>div{background:#141b23;border:1px solid #2b3744;border-radius:9px;padding:12px 14px;overflow-wrap:anywhere}
+.boot-times b{display:block;margin-top:6px;user-select:text;font:16px/1.5 Consolas,"Microsoft YaHei UI",monospace}
+.boot-section{border-top:1px solid #2b3744;padding:2px 0;font-size:13px}
+.boot-section summary{cursor:pointer;display:flex;gap:7px;align-items:center;min-height:39px;color:#d4e1ea}
+.boot-section summary:hover{color:var(--mint)}
+.boot-section small{margin-left:auto}
+.boot-section summary svg{width:15px;height:15px;color:var(--mint)}
+.boot-section[open] summary svg{transform:rotate(90deg)}
+.boot-section p{margin:0 0 10px;line-height:1.7}
+.boot-section p:not(.history-notice){color:#a7b8c9}
+.boot-section pre{background:#111820;border:1px solid #2c3744;border-radius:7px;padding:10px 12px;margin-bottom:10px;font:12.5px/1.75 Consolas,"Microsoft YaHei UI",monospace;color:#c5d5e4;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;overflow:auto;max-height:min(32vh,252px)}
+.boot-section :focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+.history-origin,.login-tools,.login-tools label{display:flex;align-items:center;gap:14px}
+.history-origin small{margin-left:auto;max-width:45%;overflow-wrap:anywhere;user-select:text}
+.history-origin b{font-size:12px;font-weight:500;color:var(--mint);border-left:1px solid var(--border);padding-left:14px;flex-shrink:0}
+.login-tools{justify-content:space-between;padding:12px 0;background:#1a2029;position:sticky;top:0;z-index:1}
+.login-tools .segment{width:clamp(260px,45%,318px)}
+.login-tools label{gap:8px;padding:0 11px;height:36px;background:#11171f;border-radius:8px;border:1px solid var(--border);font-size:13px}
+.login-tools label:focus-within{border-color:var(--mint)}
+.login-tools label svg{color:var(--muted);width:15px}
+.login-table{width:100%;margin-top:12px;border-spacing:0;table-layout:fixed;font-size:13px;text-align:left}
+.login-table th,.login-table td{padding:9px 10px;border-bottom:1px solid #2a3542;overflow-wrap:anywhere}
+.login-table th{position:sticky;top:63px;background:#222d39;color:#bccada;font-weight:500}
+.login-table th:first-child{width:28%}
+.login-table th:nth-child(2){width:17%}
+.login-table th:nth-child(3){width:28%}
+.login-table th:last-child{width:90px}
+.login-table tbody{user-select:text;color:#d3dee8}
+.login-table tbody tr:hover{background:#1f2a35}
+.login-table td[dir=ltr]{font:13px/1.5 Consolas,monospace;color:#b3c6d8}
+.login-table td[data-result=accepted]{color:var(--mint)}
+.login-table td[data-result=failed]{color:var(--danger)}
+.login-table td[data-result=invalid]{color:#eec690}
 .monitor-scroll{overflow:auto;padding:18px 22px 23px}
 .monitor-host{font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;user-select:text;color:#a5bbc8}
 .monitor-loading,.monitor-error{display:flex;align-items:center;justify-content:center;gap:10px;color:#b6c7d7;min-height:130px}
