@@ -20,19 +20,22 @@ import (
 )
 
 const (
-	releaseAPI     = "https://api.github.com/repos/FistBaoZi/yansdssh/releases/latest"
-	releaseBase    = "https://github.com/FistBaoZi/yansdssh/releases/"
+	releaseTag     = "latest"
+	releaseAPI     = "https://api.github.com/repos/FistBaoZi/yansdssh/releases/tags/" + releaseTag
 	updateAsset    = "yansdssh-windows-x64.exe"
-	checksumMarker = "<!-- yansdssh-update-sha256:"
+	updateURL      = "https://github.com/FistBaoZi/yansdssh/releases/download/" + releaseTag + "/" + updateAsset
+	updateMarker   = "<!-- yansdssh updater"
 	maxReleaseSize = 1 << 20
 	maxUpdateSize  = 100 << 20
 )
 
+// GitHub Actions injects its run number at link time. Local builds start at zero.
+var appBuild = "0"
+
 type UpdateStatus struct {
-	CurrentVersion string `json:"currentVersion"`
-	LatestVersion  string `json:"latestVersion"`
-	Available      bool   `json:"available"`
-	Notes          string `json:"notes"`
+	Build     string `json:"build"`
+	Available bool   `json:"available"`
+	Notes     string `json:"notes"`
 }
 
 type githubRelease struct {
@@ -74,19 +77,19 @@ func latestUpdate(parent context.Context) (UpdateStatus, githubReleaseAsset, err
 		return UpdateStatus{}, githubReleaseAsset{}, errors.New("无法连接 GitHub，请检查网络后重试")
 	}
 	defer resp.Body.Close()
-	return readRelease(resp, appVersion)
+	return readRelease(resp, appBuild)
 }
 
 func readRelease(resp *http.Response, current string) (UpdateStatus, githubReleaseAsset, error) {
 	var asset githubReleaseAsset
 	switch resp.StatusCode {
 	case http.StatusNotFound:
-		return UpdateStatus{CurrentVersion: current}, asset, nil
+		return UpdateStatus{}, asset, nil
 	case http.StatusForbidden, http.StatusTooManyRequests:
 		return UpdateStatus{}, asset, errors.New("GitHub 暂时限制了请求，请稍后再试")
 	case http.StatusOK:
 	default:
-		return UpdateStatus{}, asset, fmt.Errorf("GitHub 版本查询失败（HTTP %d）", resp.StatusCode)
+		return UpdateStatus{}, asset, fmt.Errorf("检查更新失败（HTTP %d）", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReleaseSize+1))
 	var release githubRelease
@@ -97,18 +100,31 @@ func readRelease(resp *http.Response, current string) (UpdateStatus, githubRelea
 }
 
 func updateStatus(release githubRelease, current string) (UpdateStatus, githubReleaseAsset, error) {
-	status := UpdateStatus{CurrentVersion: current}
+	var status UpdateStatus
 	var asset githubReleaseAsset
-	local, err := parseVersion(current)
+	if release.TagName != releaseTag || release.Draft || release.Prerelease {
+		return status, asset, errors.New("GitHub 发布信息无效")
+	}
+	local, err := strconv.ParseUint(current, 10, 64)
 	if err != nil {
-		return status, asset, errors.New("本机版本号无效")
+		return status, asset, errors.New("本机构建信息无效")
 	}
-	latest, err := parseVersion(release.TagName)
-	if err != nil || !strings.HasPrefix(release.TagName, "v") || release.Draft || release.Prerelease {
-		return status, asset, errors.New("发布标签不是有效的正式版本")
+	// Only trust metadata in the final workflow-generated comment, never the commit subject.
+	notes, metadata, found := strings.Cut(strings.ReplaceAll(release.Body, "\r\n", "\n"), updateMarker)
+	if !found {
+		return status, asset, nil
 	}
-	status.LatestVersion = strings.TrimPrefix(release.TagName, "v")
-	if compareVersion(latest, local) <= 0 {
+	lines := strings.SplitN(strings.TrimSpace(metadata), "\n", 3)
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "build=") || lines[2] != "-->" {
+		return status, asset, errors.New("GitHub 更新信息不完整，请稍后重试")
+	}
+	build := strings.TrimPrefix(lines[0], "build=")
+	latest, err := strconv.ParseUint(build, 10, 64)
+	if err != nil || strings.HasPrefix(build, "0") {
+		return status, asset, errors.New("GitHub 构建信息无效")
+	}
+	status.Build = build
+	if latest <= local {
 		return status, asset, nil
 	}
 	for _, candidate := range release.Assets {
@@ -116,64 +132,26 @@ func updateStatus(release githubRelease, current string) (UpdateStatus, githubRe
 			continue
 		}
 		if asset.Name != "" || candidate.Size <= 0 || candidate.Size > maxUpdateSize ||
-			candidate.DownloadURL != releaseBase+"download/"+release.TagName+"/"+updateAsset {
+			candidate.DownloadURL != updateURL {
 			return status, asset, errors.New("Windows 更新文件信息无效")
 		}
 		asset = candidate
 	}
 	if asset.Name == "" {
-		return status, asset, errors.New("发布版本缺少 Windows x64 程序")
+		return status, asset, errors.New("本次发布缺少 Windows x64 程序")
 	}
-	notes, suffix, found := strings.Cut(release.Body, checksumMarker)
-	raw, tail, closed := strings.Cut(suffix, "-->")
-	hash := strings.ToLower(strings.TrimSpace(raw))
+	raw, found := strings.CutPrefix(lines[1], "sha256["+updateAsset+"]=")
+	hash := strings.ToLower(raw)
 	decoded, err := hex.DecodeString(hash)
-	if !found || !closed || strings.TrimSpace(tail) != "" || err != nil || len(decoded) != sha256.Size ||
+	if !found || err != nil || len(decoded) != sha256.Size ||
 		(asset.Digest != "" && !strings.EqualFold(asset.Digest, "sha256:"+hash)) {
-		return status, asset, errors.New("发布版本缺少有效的 SHA-256 校验值，或与 GitHub 附件不一致")
+		return status, asset, errors.New("本次发布缺少有效的 SHA-256 校验值，或与 GitHub 附件不一致")
 	}
 	asset.Digest = "sha256:" + hash
 	notes, _, _ = strings.Cut(notes, "## Windows x64 下载")
 	status.Notes = strings.TrimSpace(notes)
 	status.Available = true
 	return status, asset, nil
-}
-
-func parseVersion(value string) ([3]uint64, error) {
-	var result [3]uint64
-	value = strings.TrimPrefix(value, "v")
-	parts := strings.Split(value, ".")
-	if len(parts) != len(result) {
-		return result, fmt.Errorf("需要使用 vX.Y.Z 格式")
-	}
-	for i, part := range parts {
-		if part == "" || (len(part) > 1 && part[0] == '0') {
-			return result, fmt.Errorf("需要使用 vX.Y.Z 格式")
-		}
-		for _, char := range part {
-			if char < '0' || char > '9' {
-				return result, fmt.Errorf("需要使用 vX.Y.Z 格式")
-			}
-		}
-		number, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return result, err
-		}
-		result[i] = number
-	}
-	return result, nil
-}
-
-func compareVersion(left, right [3]uint64) int {
-	for i := range left {
-		if left[i] < right[i] {
-			return -1
-		}
-		if left[i] > right[i] {
-			return 1
-		}
-	}
-	return 0
 }
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
@@ -249,7 +227,7 @@ func (a *App) updateReady() error {
 	return nil
 }
 
-func (a *App) InstallUpdate(version string) error {
+func (a *App) InstallUpdate(build string) error {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		return errors.New("仅支持 Windows x64 自动更新")
 	}
@@ -270,8 +248,8 @@ func (a *App) InstallUpdate(version string) error {
 	if err != nil {
 		return err
 	}
-	if !status.Available || version != status.LatestVersion {
-		return errors.New("发布版本已变更，请重新检查更新")
+	if !status.Available || build != status.Build {
+		return errors.New("更新内容已变更，请重新检查更新")
 	}
 	exe, err := os.Executable()
 	if err != nil {

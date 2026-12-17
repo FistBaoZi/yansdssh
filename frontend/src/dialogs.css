@@ -35,7 +35,6 @@ dialog footer{border-top:1px solid #2b3541;justify-content:flex-end;padding-bloc
 .sample span{color:#76d9ae}
 .sample b{color:#7badfa}
 .sample i{height:1.2em;width:.56em;margin-left:5px;background:var(--mint)}
-.version{margin-right:auto;color:var(--dim);font-size:12px}
 .shortcuts .setting-row{padding:8px 0;color:#bbc6cf;border-bottom:1px solid #27313d;font-size:13px}
 .shortcuts .setting-row:last-child{border:0}
 .shortcuts kbd{padding:0 8px}

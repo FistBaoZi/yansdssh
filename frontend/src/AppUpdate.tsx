@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, LoaderCircle, RefreshCw } from 'lucide-react'
-import metadata from '../package.json'
+import { Check, CircleAlert, Download, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Dialog } from './Dialogs'
 import { api, errorText, on, type Notify, type UpdateStatus } from './api'
 import './update.css'
@@ -24,15 +23,15 @@ export function AppUpdate({notify}:{notify:Notify}){
     lastCheck.current=Date.now()
     setChecking(true)
     setError('')
+    setStatus(undefined)
     try{
       const result=await api.CheckForUpdates()
       setStatus(result)
-      if(result.available&&announced.current!==result.latestVersion){
-        announced.current=result.latestVersion
-        if(automatic)notify('发现新版本 v'+result.latestVersion+'，可在左侧查看更新')
+      if(result.available&&announced.current!==result.build){
+        announced.current=result.build
+        if(automatic)notify('发现更新，可在左侧查看更新说明')
       }
     }catch(reason){
-      setStatus(undefined)
       setError(errorText(reason))
     }finally{
       busy.current=false
@@ -58,52 +57,47 @@ export function AppUpdate({notify}:{notify:Notify}){
     if(!status?.available||busy.current)return
     busy.current=true
     setError('')
-    setProgress('正在确认发布版本…')
+    setProgress('正在确认更新…')
     const off=on<string>('update-progress',text=>{if(text)setProgress(text)})
     try{
-      await api.InstallUpdate(status.latestVersion)
+      await api.InstallUpdate(status.build)
       setProgress('校验通过，正在重启烟神殿SSH…')
     }catch(reason){
       busy.current=false
       setProgress('')
+      setStatus(undefined)
       setError(errorText(reason))
     }finally{
       off()
     }
   }
 
-  const current=status?.currentVersion||metadata.version
   const available=status?.available
   const installing=!!progress
-  const label=installing?'更新中…':checking?'检查中…':available?'发现新版':'版本更新'
-  const Icon=checking||installing?LoaderCircle:available?Download:RefreshCw
-  const title='当前版本 v'+current+(available?'，可更新至 v'+status.latestVersion:'，检查更新')
-  const message=progress||(checking?'正在检查 GitHub 上的正式版本…':
+  const label=installing?'更新中…':checking?'检查中…':available?'发现更新':status?.build?'已是最新':'检查更新'
+  const Icon=checking||installing?LoaderCircle:error?CircleAlert:available?Download:status?.build?Check:RefreshCw
+  const title=label==='检查更新'?label:'检查更新，'+label
+  const message=progress||(checking?'正在检查更新…':
     !api?'请在桌面客户端中检查更新。':
-    available?'':!status?.latestVersion?'GitHub 上暂未发布正式版本。':
-    current===status.latestVersion?'当前已是最新版本。':'当前版本高于已发布的版本。')
+    available?'':status?.build?'已是最新。':'GitHub 暂未发布更新。')
 
   return <>
     <button className={'update-entry'+(available?' available':'')} title={title}
-      aria-label={'版本更新，'+title} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={title} aria-haspopup="dialog" aria-expanded={open}
       onClick={()=>{
         setOpen(true)
-        if(!status||Date.now()-lastCheck.current>=focusInterval)void check()
+        if((!available&&!error)||Date.now()-lastCheck.current>=focusInterval)void check()
       }}>
       <Icon aria-hidden="true" className={checking||installing?'spin':''}/>
-      <span>{label}</span><small>v{current}</small>
+      <span>{label}</span>
     </button>
-    {open&&<Dialog title="版本更新" icon={<Download/>} close={()=>{if(!installing)setOpen(false)}}
+    {open&&<Dialog title="检查更新" icon={<Download/>} close={()=>{if(!installing)setOpen(false)}}
       kind={'app-update-dialog'+(installing?' installing':'')}>
       <div className="form-body">
-        <dl className="update-versions">
-          <div><dt>当前版本</dt><dd>v{current}</dd></div>
-          <div><dt>最新正式版</dt><dd className={available?'newer':''}>{status?.latestVersion?'v'+status.latestVersion:'—'}</dd></div>
-        </dl>
         {available&&<>
           <section className="update-notes">
             <h3>更新说明</h3>
-            <p tabIndex={0}>{status.notes.trim()||'此版本未附带更新说明。'}</p>
+            <p tabIndex={0}>{status.notes.trim()||'本次更新未附带说明。'}</p>
           </section>
           <p className="update-warning" id="update-warning">请先完成文件传输、结束拖拽，并保存和关闭远程编辑器。确认安装后，程序会在校验通过时断开 SSH 连接并重启。</p>
         </>}

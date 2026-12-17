@@ -10,15 +10,15 @@
 - 通过 SFTP 拖拽传输文件和文件夹、校验断点并续传、查找文件、编辑远程文本、收藏目录。
 - 收藏单行命令，点击填入终端后按回车执行。终端为常见提示符、命令、路径和状态词着色，保留远端已有配色。
 - 终端底栏显示 Linux 的 CPU、内存和磁盘使用率，以及服务器上行、下行速率。点击可查看监控详情。
-- 解锁后自动检查 GitHub 正式版。确认安装后下载并校验 Windows 程序，重启时断开当前 SSH 连接。
+- 解锁后自动检查 GitHub 上的更新。确认安装后下载并校验 Windows 程序，重启时断开当前 SSH 连接。
 
 ## 使用
 
-从 [GitHub Releases](https://github.com/FistBaoZi/yansdssh/releases/latest) 下载 `yansdssh-windows-x64.zip`，解压到可写目录，双击 `烟神殿SSH.exe`。首次启动时设置管理员密码，之后用此密码解锁。程序依赖 Microsoft Edge WebView2 运行时。管理员密码无法找回，请妥善保管。
+从 [GitHub Releases](https://github.com/FistBaoZi/yansdssh/releases/tag/latest) 下载 `yansdssh-windows-x64.zip`，解压到可写目录，双击 `烟神殿SSH.exe`。首次启动时设置管理员密码，之后用此密码解锁。程序依赖 Microsoft Edge WebView2 运行时。管理员密码无法找回，请妥善保管。
 
-1.5.0 及更早版本需要手动下载一次。1.6.0 起可在左侧「版本更新」查看更新说明和下载进度。请先完成传输、结束拖拽并保存和关闭远程编辑器。更新仅替换当前 EXE，保留原有配置。
+如果左侧仍显示版本号，请先退出程序，手动下载并替换一次 EXE，原有配置会保留。以后解锁时会自动检查更新。点击左侧「发现更新」可查看更新说明和下载进度，点击「已是最新」可再次检查。安装前请完成传输、结束拖拽并保存和关闭远程编辑器。
 
-成功连接后默认加密保存 SSH 凭据，可在连接时取消勾选。换电脑时，两台电脑都使用 1.8.0 或更新版本。在旧电脑的「安全设置 → 配置迁移 → 导出配置」里验证管理员密码，另设备份密码，将加密的 `.yansdssh` 文件复制到新电脑。新电脑解锁后，在「配置迁移 → 导入配置」输入备份密码并选择文件。导入会合并会话、分组、收藏、常用命令、目录书签和会话对应的主机指纹，已保存的密码、私钥和口令可直接使用。
+成功连接后默认加密保存 SSH 凭据，可在连接时取消勾选。换电脑时，请确认两台电脑的「安全设置」中都有「配置迁移」。在旧电脑的「安全设置 → 配置迁移 → 导出配置」里验证管理员密码，另设备份密码，将加密的 `.yansdssh` 文件复制到新电脑。新电脑解锁后，在「配置迁移 → 导入配置」输入备份密码并选择文件。导入会合并会话、分组、收藏、常用命令、目录书签和会话对应的主机指纹，已保存的密码、私钥和口令可直接使用。
 
 请单独保管备份密码，只导入自己信任的文件。新电脑保留自己的管理员密码及已有配置。仅需在 KeePassXC 中管理密码时，可使用「导出账号密码」单独导出选中账号的 `.kdbx` 文件。
 
@@ -34,13 +34,13 @@
 
 脚本按锁文件安装前端依赖，生成前端与 Windows 资源，运行 Go 测试，并输出 `output/烟神殿SSH.exe` 和 `烟神殿SSH-Windows-x64.zip`。
 
-## 发布 Windows x64 版本
+## 自动发布 Windows x64 程序
 
-1. 在项目根目录执行 `npm.cmd --prefix frontend version patch --no-git-tag-version`，也可以把 `patch` 改成 `minor` 或 `major`。构建脚本和客户端统一使用 `frontend/package.json` 的版本号。
-2. 在 `docs/releases/vX.Y.Z.md` 中填写对应版本的更新说明。提交并推送包含更新说明、程序和锁文件的代码。
-3. 在该提交上执行 `git tag vX.Y.Z` 和 `git push origin vX.Y.Z`，将 `X.Y.Z` 换成实际版本号。普通分支提交不会发布。也可在 [Actions](https://github.com/FistBaoZi/yansdssh/actions/workflows/release.yml) 手动指定已推送的标签。
+每次推送到 `main` 都会触发 [GitHub Actions](https://github.com/FistBaoZi/yansdssh/actions/workflows/release.yml)，也可在该分支手动运行。无需修改版本号、创建标签或另写发布文件。最后一次提交的标题会显示在客户端的更新说明中。
 
-工作流校验标签、运行测试和静态检查，成功后创建正式 Release，包含 `yansdssh-windows-x64.exe` 和 `yansdssh-windows-x64.zip`。已发布的版本不会被覆盖。编辑发布说明时请保留末尾的 SHA-256 注释，客户端用它验证 EXE 完整性。
+构建、测试和静态检查通过后，工作流会更新固定的 [latest Release](https://github.com/FistBaoZi/yansdssh/releases/tag/latest)，替换 `yansdssh-windows-x64.exe` 和 `yansdssh-windows-x64.zip`。固定标签保留首次发布时的指向，最新源码见发布说明中的「查看本次构建的源码」链接。
+
+工作流将运行序号 `github.run_number` 通过 `APP_BUILD` 写入程序，本地构建默认使用 0。客户端只提示序号更大的更新，安装前重新确认发布信息，并校验 EXE 大小和 SHA-256。编辑发布说明时请保留末尾含构建序号和校验值的 HTML 注释。
 
 ## 开发与测试
 

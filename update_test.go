@@ -8,32 +8,28 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-func TestParseVersion(t *testing.T) {
-	for _, test := range []struct {
-		input string
-		valid bool
-	}{
-		{appVersion, true}, {"v1.5.1", true}, {"v0.0.0", true}, {"1.5", false}, {"1.5.0.1", false},
-		{"1.05.0", false}, {"1.5.0-beta.1", false}, {"", false}, {"-1.0.0", false},
-	} {
-		_, err := parseVersion(test.input)
-		if (err == nil) != test.valid {
-			t.Errorf("parseVersion(%q): %v", test.input, err)
-		}
+func TestLinkedBuild(t *testing.T) {
+	if expected := os.Getenv("APP_BUILD"); expected != "" && appBuild != expected {
+		t.Errorf("linked build %q, expected %q", appBuild, expected)
+	}
+	if _, _, err := updateStatus(testRelease(), appBuild); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func testRelease() githubRelease {
 	hash := strings.Repeat("ab", 32)
 	return githubRelease{
-		TagName: "v1.10.0",
-		Body:    "新增功能\r\n\r\n## Windows x64 下载\n下载说明\n\n" + checksumMarker + hash + " -->\n",
+		TagName: "latest",
+		Body:    "新增功能\n\n## Windows x64 下载\n下载说明\n\n<!-- yansdssh updater\nbuild=10\nsha256[yansdssh-windows-x64.exe]=" + hash + "\n-->",
 		Assets: []githubReleaseAsset{{
-			Name: updateAsset, Size: 100, DownloadURL: releaseBase + "download/v1.10.0/" + updateAsset,
+			Name: updateAsset, Size: 100, DownloadURL: "https://github.com/FistBaoZi/yansdssh/releases/download/latest/yansdssh-windows-x64.exe",
 			Digest: "sha256:" + hash,
 		}},
 	}
@@ -42,46 +38,102 @@ func testRelease() githubRelease {
 func TestUpdateStatus(t *testing.T) {
 	release := testRelease()
 	info, _ := json.Marshal(release)
-	status, asset, err := readRelease(&http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(info)))}, "1.9.1")
-	if err != nil || !status.Available || status.CurrentVersion != "1.9.1" || status.LatestVersion != "1.10.0" || status.Notes != "新增功能" || asset != release.Assets[0] {
+	status, asset, err := readRelease(&http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(info)))}, "9")
+	if err != nil || !status.Available || status.Build != "10" || status.Notes != "新增功能" || asset != release.Assets[0] {
 		t.Fatalf("status=%+v asset=%+v err=%v", status, asset, err)
 	}
-	for _, current := range []string{"1.10.0", "2.0.0"} {
-		status, _, err := updateStatus(release, current)
-		if err != nil || status.Available {
+	release.Body = strings.ReplaceAll(release.Body, "\n", "\r\n") + "\r\n"
+	release.Assets[0].Digest = ""
+	status, asset, err = updateStatus(release, "0")
+	if err != nil || !status.Available || asset.Digest != "sha256:"+strings.Repeat("ab", 32) {
+		t.Fatalf("local build: %+v %+v %v", status, asset, err)
+	}
+	release.Assets = nil
+	for _, current := range []string{"10", "11", "100"} {
+		status, asset, err := updateStatus(release, current)
+		if err != nil || status.Available || status.Build != "10" || asset.Name != "" {
 			t.Errorf("current=%s status=%+v, err=%v", current, status, err)
 		}
 	}
-	status, _, err = readRelease(&http.Response{StatusCode: 404}, appVersion)
-	if err != nil || status.Available || status.CurrentVersion != appVersion || status.LatestVersion != "" {
+	release.Body = "旧发布说明\nbuild=123"
+	if status, _, err := updateStatus(release, "0"); err != nil || status != (UpdateStatus{}) {
+		t.Errorf("legacy release: %+v %v", status, err)
+	}
+	status, _, err = readRelease(&http.Response{StatusCode: 404}, appBuild)
+	if err != nil || status != (UpdateStatus{}) {
 		t.Errorf("no release: %+v %v", status, err)
 	}
 	for _, code := range []int{403, 429, 500} {
-		if _, _, err := readRelease(&http.Response{StatusCode: code}, appVersion); err == nil {
+		if _, _, err := readRelease(&http.Response{StatusCode: code}, appBuild); err == nil {
 			t.Errorf("accepted HTTP %d", code)
 		}
 	}
 }
 
 func TestUpdateRequiresValidWindowsRelease(t *testing.T) {
+	if _, _, err := updateStatus(testRelease(), "bad"); err == nil {
+		t.Error("accepted invalid local build")
+	}
+	for _, build := range []string{"", "0", "010", "-1", "1.2.3", "18446744073709551616", "11\nbuild=12"} {
+		r := testRelease()
+		r.Body = strings.Replace(r.Body, "build=10", "build="+build, 1)
+		if status, _, err := updateStatus(r, "0"); err == nil || status.Available {
+			t.Errorf("accepted build %q", build)
+		}
+	}
 	for name, mutate := range map[string]func(*githubRelease){
-		"draft":         func(r *githubRelease) { r.Draft = true },
-		"prerelease":    func(r *githubRelease) { r.Prerelease = true },
-		"invalid tag":   func(r *githubRelease) { r.TagName = "v1.10.0-rc1" },
-		"missing exe":   func(r *githubRelease) { r.Assets[0].Name = "other.zip" },
-		"duplicate":     func(r *githubRelease) { r.Assets = append(r.Assets, r.Assets[0]) },
-		"invalid size":  func(r *githubRelease) { r.Assets[0].Size = maxUpdateSize + 1 },
-		"untrusted URL": func(r *githubRelease) { r.Assets[0].DownloadURL = "https://example.org/" + updateAsset },
-		"wrong tag":     func(r *githubRelease) { r.Assets[0].DownloadURL = releaseBase + "download/v1.9.0/" + updateAsset },
-		"no hash":       func(r *githubRelease) { r.Body = "" },
-		"invalid hash":  func(r *githubRelease) { r.Body = checksumMarker + "bad -->" },
-		"conflict":      func(r *githubRelease) { r.Assets[0].Digest = "sha256:" + strings.Repeat("01", 32) },
+		"draft":           func(r *githubRelease) { r.Draft = true },
+		"prerelease":      func(r *githubRelease) { r.Prerelease = true },
+		"invalid tag":     func(r *githubRelease) { r.TagName = "v1.10.0" },
+		"missing exe":     func(r *githubRelease) { r.Assets[0].Name = "other.zip" },
+		"duplicate":       func(r *githubRelease) { r.Assets = append(r.Assets, r.Assets[0]) },
+		"invalid size":    func(r *githubRelease) { r.Assets[0].Size = maxUpdateSize + 1 },
+		"untrusted URL":   func(r *githubRelease) { r.Assets[0].DownloadURL = "https://example.org/" + updateAsset },
+		"wrong tag":       func(r *githubRelease) { r.Assets[0].DownloadURL = strings.Replace(updateURL, "/latest/", "/other/", 1) },
+		"no hash":         func(r *githubRelease) { r.Body = updateMarker + "\nbuild=10\n-->" },
+		"wrong hash name": func(r *githubRelease) { r.Body = strings.Replace(r.Body, updateAsset, "other.exe", 1) },
+		"invalid hash":    func(r *githubRelease) { r.Body = strings.Replace(r.Body, "]=ab", "]=xx", 1) },
+		"extra block":     func(r *githubRelease) { r.Body += "\n" + r.Body },
+		"conflict":        func(r *githubRelease) { r.Assets[0].Digest = "sha256:" + strings.Repeat("01", 32) },
 	} {
 		r := testRelease()
 		mutate(&r)
-		if status, _, err := updateStatus(r, "1.6.0"); err == nil || status.Available {
+		if status, _, err := updateStatus(r, "9"); err == nil || status.Available {
 			t.Errorf("accepted %s", name)
 		}
+	}
+}
+
+type updateTransport func(*http.Request) (*http.Response, error)
+
+func (f updateTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestUpdateRechecksBuildBeforeDownload(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		t.Skip("Windows x64 only")
+	}
+	a := unlockedTestApp(t, t.TempDir())
+	a.ctx = context.Background()
+	oldTransport, oldBuild := http.DefaultTransport, appBuild
+	t.Cleanup(func() { http.DefaultTransport, appBuild = oldTransport, oldBuild })
+	appBuild = "9"
+	release := testRelease()
+	calls := 0
+	http.DefaultTransport = updateTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.String() != "https://api.github.com/repos/FistBaoZi/yansdssh/releases/tags/latest" {
+			t.Fatalf("unexpected request %s", req.URL)
+		}
+		body, _ := json.Marshal(release)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+	})
+	status, err := a.CheckForUpdates()
+	if err != nil || !status.Available || status.Build != "10" {
+		t.Fatalf("check: %+v %v", status, err)
+	}
+	release.Body = strings.Replace(release.Body, "build=10", "build=11", 1)
+	if err := a.InstallUpdate(status.Build); err == nil || !strings.Contains(err.Error(), "重新检查") || calls != 2 || a.updating {
+		t.Fatalf("install: err=%v calls=%d updating=%t", err, calls, a.updating)
 	}
 }
 
@@ -128,7 +180,7 @@ func TestUpdateGuards(t *testing.T) {
 	}
 	delete(a.jobs, "upload")
 	a.updating = true
-	if !a.beforeClose(context.Background()) || a.Logout() == nil || a.InstallUpdate("1.10.0") == nil {
+	if !a.beforeClose(context.Background()) || a.Logout() == nil || a.InstallUpdate("10") == nil {
 		t.Fatal("concurrent update allowed")
 	}
 }

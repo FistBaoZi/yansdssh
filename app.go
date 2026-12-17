@@ -78,7 +78,7 @@ func (a *App) Logout() error {
 	a.mu.Lock()
 	if a.updating {
 		a.mu.Unlock()
-		return errors.New("请等待版本更新完成")
+		return errors.New("请等待更新完成")
 	}
 	if a.editorOpen || a.dragging {
 		a.mu.Unlock()
