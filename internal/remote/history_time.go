@@ -58,11 +58,16 @@ func utcToChina(value string) string {
 	return stamp.In(chinaTime).Format(historyTime)
 }
 
-func isoToChina(value string) string {
+func parseISOTime(value string) (time.Time, error) {
 	stamp, err := time.Parse(time.RFC3339, value)
 	if err != nil {
-		stamp, err = time.Parse("2006-01-02T15:04:05-0700", value)
+		return time.Parse("2006-01-02T15:04:05-0700", value)
 	}
+	return stamp, nil
+}
+
+func isoToChina(value string) string {
+	stamp, err := parseISOTime(value)
 	if err != nil {
 		return value + "（原时间）"
 	}
@@ -79,9 +84,12 @@ func (c serverClock) localTime(value string) string {
 	return value + "（原时间）"
 }
 
-func (c serverClock) loginTime(value string) string {
+// loginInstant also reports whether the year had to be inferred. A zero
+// timestamp cannot be used in a time window, but the row stays visible.
+func (c serverClock) loginInstant(value string) (time.Time, bool) {
 	if isoStamp.MatchString(value) {
-		return isoToChina(value)
+		stamp, _ := parseISOTime(value)
+		return stamp, false
 	}
 	// Traditional syslog omits the year. Infer it from the server's date,
 	// including a December entry read just after New Year.
@@ -89,11 +97,23 @@ func (c serverClock) loginTime(value string) string {
 		for _, year := range []int{c.now.Year(), c.now.Year() - 1} {
 			stamp, err := time.ParseInLocation("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+value, c.zone)
 			if err == nil && !stamp.After(c.now.Add(time.Minute)) {
-				return stamp.In(chinaTime).Format(historyTime) + "（推算）"
+				return stamp, true
 			}
 		}
 	}
-	return value + "（原时间）"
+	return time.Time{}, false
+}
+
+func (c serverClock) loginTime(value string) string {
+	stamp, inferred := c.loginInstant(value)
+	if stamp.IsZero() {
+		return value + "（原时间）"
+	}
+	result := stamp.In(chinaTime).Format(historyTime)
+	if inferred {
+		result += "（推算）"
+	}
+	return result
 }
 
 func (c serverClock) localize(key, line string) string {

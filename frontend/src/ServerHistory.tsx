@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Clock, Power, Search } from 'lucide-react'
-import { errorText, type BootHistory, type LoginHistory } from './api'
-
-// The backend converts server timestamps. Only the refresh clock originates here.
-export const monitorClock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',timeStyle:'medium',hourCycle:'h23'})
+import { ChevronRight, Clock, Power, Search, ShieldAlert } from 'lucide-react'
+import { errorText, monitorClock, type BootHistory, type LoginHistory } from './api'
+import { SuspectList, type Firewall } from './Firewall'
 
 // This state belongs to one open dialog, keyed by the live SSH connection.
 // Once requested, a report stays available when switching pages until close.
@@ -76,11 +74,16 @@ const filters=['全部','成功','失败'] as const
 const resultNames={accepted:'成功',failed:'失败',invalid:'无效账号'}
 const methods=new Map([['password','密码'],['publickey','公钥'],['pam','PAM'],['keyboard-interactive/pam','交互式 / PAM']])
 
-export function LoginReport({data}:{data:LoginHistory}){
+export function LoginReport({data,suspects,setSuspects,firewall,stale}:{
+  data:LoginHistory;suspects:boolean;setSuspects:(v:boolean)=>void;firewall:Firewall;stale:boolean
+}){
   const [result,setResult]=useState<typeof filters[number]>('全部')
   const [query,setQuery]=useState('')
   const search=query.trim().toLowerCase()
   const attempts=data.attempts??[]
+  const sources=data.suspects??[]
+  const marked=new Set(sources.map(row=>row.source))
+  const matchingSources=sources.filter(row=>row.source.includes(search)||row.users?.some(user=>user.toLowerCase().includes(search)))
   const matches=attempts.filter(a=>a.user.toLowerCase().includes(search)||a.source.toLowerCase().includes(search))
   const success=matches.filter(a=>a.result==='accepted').length
   const counts=[matches.length,success,matches.length-success]
@@ -88,25 +91,32 @@ export function LoginReport({data}:{data:LoginHistory}){
   return <>
     <HistoryOrigin session={data.session} timezone={data.timezone}/>
     {data.notice&&<p className="history-notice">{data.notice}</p>}
-    {attempts.length?<div className="login-report">
+    {attempts.length||suspects?<>
       <div className="login-tools">
         <div className="segment" role="group" aria-label="登录结果">
-          {filters.map((name,i)=><button key={name} aria-pressed={result===name} onClick={()=>setResult(name)}>
+          {filters.map((name,i)=><button key={name} disabled={firewall.writing} aria-pressed={!suspects&&result===name} onClick={()=>{setSuspects(false);setResult(name)}}>
             {name} {counts[i]}
           </button>)}
+          <button className="suspect-filter" disabled={firewall.writing} aria-pressed={suspects}
+            onClick={()=>setSuspects(true)}><ShieldAlert/>疑似暴力破解 {matchingSources.length}</button>
         </div>
         <label><Search/><input type="search" aria-label="搜索账号或来源 IP" placeholder="搜索账号或来源 IP"
           spellCheck={false} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       </div>
+      {suspects?<SuspectList rows={matchingSources} firewall={firewall} stale={stale} filtered={!!search}/>:<>
       <small>{data.source&&data.source+' · '}最多显示最近 200 次，失败含无效账号。账号和 IP 无法确认操作者身份。
         {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>
+      <div className="report-scroll" key={result+':'+search}>
       {rows.length?<table className="login-table" aria-label="SSH 登录尝试">
         <thead><tr><th>登录时间（北京时间）</th><th>账号</th><th>来源 IP</th><th>认证方式</th><th>结果</th></tr></thead>
         <tbody>{rows.map((a,index)=><tr key={index}>
-          <td dir="ltr">{a.time}</td><td><bdi>{a.user||'—'}</bdi></td><td dir="ltr">{a.source||'—'}</td>
+          <td dir="ltr">{a.time}</td><td><bdi>{a.user||'—'}</bdi></td><td dir="ltr">{a.source||'—'}
+            {marked.has(a.source)&&<button className="marked-ip" title="疑似暴力破解，查看该来源" aria-label={'查看疑似暴力破解来源 '+a.source}
+              onClick={()=>{setQuery(a.source);setSuspects(true)}}><ShieldAlert/></button>}</td>
           <td>{methods.get(a.method)??(a.method||'—')}</td><td data-result={a.result}>{resultNames[a.result]}</td>
         </tr>)}</tbody>
       </table>:<p className="empty-note" role="status">没有符合筛选条件的登录记录。</p>}
-    </div>:!data.notice&&<p className="empty-note" role="status">在可读取的日志中未找到 SSH 登录记录。</p>}
+      </div></>}
+    </>:!data.notice&&<p className="empty-note" role="status">在可读取的日志中未找到 SSH 登录记录。</p>}
   </>
 }

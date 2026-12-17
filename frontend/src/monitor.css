@@ -23,14 +23,24 @@
 .history-origin,.login-tools,.login-tools label{display:flex;align-items:center;gap:14px}
 .history-origin small{margin-left:auto;max-width:45%;overflow-wrap:anywhere;user-select:text}
 .history-origin b{font-size:12px;font-weight:500;color:var(--mint);border-left:1px solid var(--border);padding-left:14px;flex-shrink:0}
-.login-tools{justify-content:space-between;padding:12px 0;background:#1a2029;position:sticky;top:0;z-index:1}
-.login-tools .segment{width:clamp(260px,45%,318px)}
-.login-tools label{gap:8px;padding:0 11px;height:36px;background:#11171f;border-radius:8px;border:1px solid var(--border);font-size:13px}
+.monitor-pages button{gap:5px}
+.monitor-list{display:flex;flex-direction:column;gap:10px}
+.monitor-list>*{flex-shrink:0}
+.monitor-list .history-notice,.monitor-list .monitor-error{margin:0}
+.report-scroll{flex:1;min-height:130px;overflow:auto;overscroll-behavior:contain}
+.login-tools{justify-content:space-between}
+.login-tools .segment{width:clamp(405px,62%,460px)}
+.login-tools .suspect-filter{flex:1.9;color:#eec690;gap:5px}
+.login-tools .suspect-filter[aria-pressed=true]{background:#402f27;color:#ffca88}
+.marked-ip{display:inline-flex;vertical-align:middle;margin-left:5px;color:#f8ba78}
+.marked-ip svg{width:15px;height:15px}
+.marked-ip:hover{color:white}
+.login-tools label{gap:8px;padding:0 11px;height:36px;background:#11171f;border-radius:8px;border:1px solid var(--border);font-size:13px;min-width:0}
 .login-tools label:focus-within{border-color:var(--mint)}
 .login-tools label svg{color:var(--muted);width:15px}
-.login-table{width:100%;margin-top:12px;border-spacing:0;table-layout:fixed;font-size:13px;text-align:left}
+.login-table{width:100%;border-spacing:0;table-layout:fixed;font-size:13px;text-align:left}
 .login-table th,.login-table td{padding:9px 10px;border-bottom:1px solid #2a3542;overflow-wrap:anywhere}
-.login-table th{position:sticky;top:63px;background:#222d39;color:#bccada;font-weight:500}
+.login-table th{position:sticky;top:0;background:#222d39;color:#bccada;font-weight:500;z-index:1}
 .login-table th:first-child{width:28%}
 .login-table th:nth-child(2){width:17%}
 .login-table th:nth-child(3){width:28%}
@@ -41,6 +51,36 @@
 .login-table td[data-result=accepted]{color:var(--mint)}
 .login-table td[data-result=failed]{color:var(--danger)}
 .login-table td[data-result=invalid]{color:#eec690}
+.login-table.suspects th:first-child{width:23%}
+.login-table.suspects th:nth-child(2){width:139px}
+.login-table.suspects th:nth-child(3){width:17%}
+.login-table.suspects th:last-child{width:92px}
+.login-table.suspects td b{font-weight:500;color:var(--danger)}
+.login-table.suspects small{display:block;font:12px/1.5 "Microsoft YaHei UI",sans-serif}
+.login-table.suspects bdi,.login-table.local-ips bdi{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.login-table.local-ips th:first-child{width:23%}
+.login-table.local-ips th:nth-child(2){width:24%}
+.login-table.local-ips th:nth-child(3){width:26%}
+.login-table.local-ips bdi{font:12px/1.5 Consolas,"Microsoft YaHei UI",monospace}
+.login-table.server-rules th:nth-child(3){width:15%}
+.login-table :is(th,td):last-child{text-align:center}
+.block-ip{border:1px solid #80474e;color:#ffabb0;background:#39262e;border-radius:6px;font-size:13px;height:29px;gap:5px;padding-inline:9px}
+.block-ip svg{width:14px}
+.block-ip:hover:not(:disabled){color:#fff;background:#953843}
+.server-monitor .ufw-warn,.ufw-scope{color:#efc187}
+.server-monitor .ufw-ok,.ufw-info{color:var(--mint)}
+.ufw-origin small{margin-left:auto}
+.ufw-actions,.ufw-info,.ufw-pages,.ufw-scope{display:flex;gap:8px;align-items:center;font-size:13px;overflow-wrap:anywhere}
+.ufw-scope{font-size:12px}
+.ufw-info{user-select:text}
+.ufw-actions button{height:32px;padding-inline:12px;font-size:13px}
+.ufw-actions button:last-child{margin-left:auto}
+.ufw-pages{justify-content:center;color:#b4c6d8;gap:16px}
+.ufw-tools .segment{width:340px}
+.ufw-raw{margin-bottom:6px}
+@media(max-height:660px){
+  .monitor-scroll.monitor-list{padding-block:11px;gap:7px}
+}
 .monitor-scroll{overflow:auto;padding:18px 22px 23px}
 .monitor-host{font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;user-select:text;color:#a5bbc8}
 .monitor-loading,.monitor-error{display:flex;align-items:center;justify-content:center;gap:10px;color:#b6c7d7;min-height:130px}

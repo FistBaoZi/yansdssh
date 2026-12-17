@@ -64,7 +64,7 @@ func parseLoginLine(line string) (LoginAttempt, string) {
 	if err != nil || ip.Zone() != "" || len(a.User) > 256 || strings.IndexFunc(a.User, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return LoginAttempt{}, ""
 	}
-	a.Source, a.Time = ip.String(), fields[1]
+	a.Source, a.Time = ip.Unmap().String(), fields[1]
 	return a, fields[2]
 }
 

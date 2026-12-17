@@ -202,10 +202,11 @@ func (s *store) update(change func(*vaultData) error) error {
 		return errLocked
 	}
 	v := vaultData{
-		Library:   s.data.Library.clone(),
-		Keys:      maps.Clone(s.data.Keys),
-		Commands:  slices.Clone(s.data.Commands),
-		Bookmarks: slices.Clone(s.data.Bookmarks),
+		Library:    s.data.Library.clone(),
+		Keys:       maps.Clone(s.data.Keys),
+		Commands:   slices.Clone(s.data.Commands),
+		Bookmarks:  slices.Clone(s.data.Bookmarks),
+		BlockedIPs: slices.Clone(s.data.BlockedIPs),
 	}
 	if v.Keys == nil {
 		v.Keys = make(map[string]credential)

@@ -94,11 +94,12 @@ type BootHistory struct {
 }
 
 type LoginHistory struct {
-	Session  string         `json:"session"`
-	Timezone string         `json:"timezone"`
-	Source   string         `json:"source"`
-	Notice   string         `json:"notice"`
-	Attempts []LoginAttempt `json:"attempts"`
+	Session  string             `json:"session"`
+	Timezone string             `json:"timezone"`
+	Source   string             `json:"source"`
+	Notice   string             `json:"notice"`
+	Attempts []LoginAttempt     `json:"attempts"`
+	Suspects []BruteForceSource `json:"suspects"`
 }
 
 type historyOutput map[string][]string
@@ -192,6 +193,7 @@ func (h historyOutput) bootHistory() BootHistory {
 func (h historyOutput) loginHistory() LoginHistory {
 	clock := h.serverClock()
 	result := LoginHistory{Timezone: clock.name, Attempts: ParseLoginAttempts(strings.Join(h["auth"], "\n"), 200)}
+	result.Suspects = detectBruteForce(result.Attempts, clock)
 	for i := range result.Attempts {
 		result.Attempts[i].Time = clock.loginTime(result.Attempts[i].Time)
 	}

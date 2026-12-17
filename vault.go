@@ -48,10 +48,11 @@ type credential struct {
 	Fingerprint string
 }
 type vaultData struct {
-	Library   Library
-	Keys      map[string]credential
-	Commands  []SavedCommand      `json:",omitempty"`
-	Bookmarks []directoryBookmark `json:",omitempty"`
+	Library    Library
+	Keys       map[string]credential
+	Commands   []SavedCommand      `json:",omitempty"`
+	Bookmarks  []directoryBookmark `json:",omitempty"`
+	BlockedIPs []BlockedIP         `json:",omitempty"`
 }
 type store struct {
 	mu         sync.Mutex

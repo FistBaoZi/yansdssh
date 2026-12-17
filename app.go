@@ -26,6 +26,7 @@ type App struct {
 	transfers  sync.WaitGroup
 	retryJobs  map[string]interruptedJob
 	loginEpoch uint64
+	firewallMu sync.Mutex
 }
 
 type session struct {

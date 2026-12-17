@@ -84,15 +84,19 @@ var (
 )
 
 type monitorWriter struct {
-	out     bytes.Buffer
-	cancel  context.CancelCauseFunc
-	history bool
+	out      bytes.Buffer
+	cancel   context.CancelCauseFunc
+	history  bool
+	firewall bool
 }
 
 func (w *monitorWriter) Write(p []byte) (int, error) {
 	limit, overflow := monitorMaxBytes, errMetricsOverflow
 	if w.history {
 		limit, overflow = historyMaxBytes, errHistoryOverflow
+	}
+	if w.firewall {
+		limit, overflow = 4<<20, errFirewallOverflow
 	}
 	if len(p) > limit-w.out.Len() {
 		w.cancel(overflow)
@@ -125,6 +129,10 @@ func (c *Client) readMonitor(parent context.Context, command string) (string, er
 	default:
 		return "", errors.New("不支持的监控请求")
 	}
+	return c.execReport(parent, command, "", operation, duration)
+}
+
+func (c *Client) execReport(parent context.Context, command, input, operation string, duration time.Duration) (string, error) {
 	if c.closed() || parent.Err() != nil {
 		return "", errClosed
 	}
@@ -141,7 +149,7 @@ func (c *Client) readMonitor(parent context.Context, command string) (string, er
 	defer cancel(nil)
 	done := make(chan monitorReply, 1)
 	go func() {
-		data, err := c.runMonitor(ctx, cancel, command)
+		data, err := c.runMonitor(ctx, cancel, command, input)
 		monitoring.Delete(slot)
 		done <- monitorReply{data, err}
 	}()
@@ -157,14 +165,14 @@ func (c *Client) readMonitor(parent context.Context, command string) (string, er
 		return reply.data, reply.err
 	case context.DeadlineExceeded:
 		return "", errors.New(operation + "超时，请稍后刷新")
-	case errMetricsOverflow, errHistoryOverflow:
+	case errMetricsOverflow, errHistoryOverflow, errFirewallOverflow:
 		return "", cause
 	default:
 		return "", errClosed
 	}
 }
 
-func (c *Client) runMonitor(ctx context.Context, cancel context.CancelCauseFunc, command string) (string, error) {
+func (c *Client) runMonitor(ctx context.Context, cancel context.CancelCauseFunc, command, input string) (string, error) {
 	channel, err := c.conn.NewSession()
 	if err != nil {
 		return "", errors.New("无法打开监控通道，请检查服务器的会话数量限制")
@@ -180,10 +188,17 @@ func (c *Client) runMonitor(ctx context.Context, cancel context.CancelCauseFunc,
 		return "", errClosed
 	}
 	history := command != monitorCommand
-	out := &monitorWriter{cancel: cancel, history: history}
+	firewall := command == ufwRead || command == ufwWrite
+	if command == ufwWrite {
+		channel.Stdin = strings.NewReader(input)
+	}
+	out := &monitorWriter{cancel: cancel, history: history, firewall: firewall}
 	channel.Stdout = out
-	channel.Stderr = &monitorWriter{cancel: cancel, history: history}
+	channel.Stderr = &monitorWriter{cancel: cancel, history: history, firewall: firewall}
 	if err := channel.Run(command); err != nil {
+		if firewall {
+			return "", errors.New("无法执行 UFW 命令，请检查 SSH 命令执行权限并刷新规则")
+		}
 		if history {
 			return "", errHistoryUnsupported
 		}
