@@ -43,6 +43,9 @@ export type Ask=(request:Omit<Prompt,'id'>)=>Promise<boolean>
 
 export type ConnectionAuth={secret:string;remember:boolean;useSaved:boolean}
 export type UpdateStatus={currentVersion:string;latestVersion:string;available:boolean;notes:string}
+export type ConfigImportResult={
+  profiles:number; groups:number; credentials:number; commands:number; bookmarks:number; skipped:number; conflicts:number
+}
 interface API {
   CheckForUpdates():Promise<UpdateStatus>
   InstallUpdate(version:string):Promise<void>
@@ -52,6 +55,8 @@ interface API {
   ChangePassword(current:string,next:string):Promise<void>
   ForgetCredential(profileID:string):Promise<void>
   ExportPasswords(current:string,exportPassword:string,ids:string[]):Promise<string>
+  ExportConfig(current:string,password:string):Promise<string>
+  ImportConfig(password:string):Promise<ConfigImportResult|null>
   Logout():Promise<void>
   Library():Promise<Library>
   CreateGroup(name:string):Promise<Group>

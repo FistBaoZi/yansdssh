@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Check, ChevronRight, Copy, Download, Eye, EyeOff, FileLock2, KeyRound, LoaderCircle, LockKeyhole, Minus, RefreshCw, ShieldCheck, Square, Trash2, X } from 'lucide-react'
-import { api, rt, address, errorText, type Ask, type Library, type Profile } from './api'
+import { ArrowRight, Check, ChevronRight, Copy, Download, Eye, EyeOff, FileInput, FileLock2, FileOutput, KeyRound, LoaderCircle, LockKeyhole, Minus, RefreshCw, ShieldCheck, Square, Trash2, X } from 'lucide-react'
+import { api, rt, address, errorText, type Ask, type ConfigImportResult, type Library, type Profile } from './api'
 import { Dialog } from './Dialogs'
 import { Landscape } from './Landscape'
 import logo from '../../build/windows/logo.svg'
@@ -113,7 +113,16 @@ export function UnlockScreen({onUnlock}:{onUnlock:()=>void}){
 type SecurityProps={
   library:Library; ask:Ask; close:()=>void; lock:()=>Promise<void>; reload:()=>void
 }
-type Page='credentials'|'export'|'password'
+type Page='credentials'|'export'|'password'|'backup'|'restore'
+
+function importMessage(result:ConfigImportResult){
+  const {profiles,groups,credentials,commands,bookmarks,skipped,conflicts}=result
+  let message='已导入 '+profiles+' 个会话、'+credentials+' 项凭据、'+groups+' 个分组、'+commands+' 条常用命令和 '+bookmarks+' 个目录书签。'
+  if(skipped)message+='已跳过 '+skipped+' 个已有会话。'
+  if(conflicts)message+='因主机指纹冲突跳过 '+conflicts+' 个会话。'
+  return message
+}
+
 export function Security({library,ask,close,lock,reload}:SecurityProps){
   const [page,setPage]=useState<Page>('credentials')
   const [selected,setSelected]=useState<string[]>([])
@@ -127,6 +136,12 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
   const ids=eligible.filter(p=>selected.includes(p.id)).map(p=>p.id)
   const selectAll=useRef<HTMLInputElement>(null)
   const exporting=page==='export'
+  const backup=page==='backup'
+  const restore=page==='restore'
+  const migrating=backup||restore
+  const passwordLabel=backup?'备份密码':exporting?'导出密码':'新管理员密码'
+  const submitLabel=restore?'选择文件并导入':backup?'加密导出配置':exporting?'加密导出':'保存修改'
+  const SubmitIcon=restore?FileInput:backup?FileOutput:exporting?Download:LockKeyhole
   const formID='account-security'
 
   useEffect(()=>{
@@ -158,13 +173,25 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
     const confirm=String(data.get('confirm')??'')
     setMessage('');setPath('');setError('')
     if(exporting&&!ids.length)return setError('请选择要导出的账号')
-    if(!current)return setError('请输入当前管理员密码')
-    const validation=validPassword(next,confirm)
-    if(validation)return setError(validation)
-    if(current===next)return setError(exporting?'请使用与管理员密码不同的导出密码':'新旧管理员密码不能相同')
+    if(restore){
+      if(!next)return setError('请输入导出配置时设置的备份密码')
+    }else{
+      if(!current)return setError('请输入当前管理员密码')
+      const validation=validPassword(next,confirm)
+      if(validation)return setError(validation)
+      if(current===next)return setError(page==='password'?'新旧管理员密码不能相同':'请使用与管理员密码不同的'+passwordLabel)
+    }
     setBusy(true)
     try{
-      if(exporting){
+      if(restore){
+        const result=await api.ImportConfig(next)
+        if(result)await reload()
+        setMessage(result?importMessage(result):'已取消导入')
+      }else if(backup){
+        const savedPath=await api.ExportConfig(current,next)
+        setPath(savedPath)
+        setMessage(savedPath?'已加密导出。将文件复制到新电脑，在「导入配置」中输入备份密码即可。':'已取消导出')
+      }else if(exporting){
         const savedPath=await api.ExportPasswords(current,next,ids)
         setPath(savedPath)
         setMessage(savedPath?'已导出 '+ids.length+' 个账号，请使用导出密码在 KeePassXC 中打开。':'已取消导出')
@@ -176,7 +203,7 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
       setGeneration(n=>n+1)
     }catch(e){
       setError(errorText(e))
-      const field=form.elements.namedItem('current') as HTMLInputElement
+      const field=form.elements.namedItem(restore?'next':'current') as HTMLInputElement
       field.value=''
       requestAnimationFrame(()=>field.focus())
     }finally{setBusy(false)}
@@ -185,10 +212,11 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
   return <Dialog title="安全设置" icon={<ShieldCheck/>} close={()=>{if(!busy)close()}} kind="account-dialog">
     <div className="segment">
       <button disabled={busy} aria-pressed={page==='credentials'} onClick={()=>go('credentials')}>已保存凭据</button>
+      <button disabled={busy} aria-pressed={migrating} onClick={()=>{if(!migrating)go(library.profiles.length?'backup':'restore')}}>配置迁移</button>
       <button disabled={busy} aria-pressed={exporting} onClick={()=>go('export')}>导出账号密码</button>
       <button disabled={busy} aria-pressed={page==='password'} onClick={()=>go('password')}>修改管理员密码</button>
     </div>
-    <div className="account-scroll">
+    <div className="account-scroll" key={page}>
       {page==='credentials'?<>
         <div className="credential-header"><span>已加密保存 {saved.length} 项</span><ShieldCheck/></div>
         {saved.length?<div className="credential-list">{saved.map(p=>
@@ -200,6 +228,21 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
           </div>)}</div>:
           <div className="empty-note"><KeyRound/>暂未保存 SSH 凭据</div>}
       </>:<>
+        {migrating&&<>
+          <div className="migration-actions" role="group" aria-label="配置迁移方式">
+            <button disabled={busy} aria-pressed={backup} onClick={()=>go('backup')}><FileOutput/>导出配置</button>
+            <button disabled={busy} aria-pressed={restore} onClick={()=>go('restore')}><FileInput/>导入配置</button>
+          </div>
+          <div className="migration-info">
+            {backup?<>
+              <p>将 {library.profiles.length} 个会话和 {saved.length} 项已保存凭据加密为 .yansdssh 文件。</p>
+              <p className="hint">包含分组、收藏、常用命令、目录书签、主机指纹和已保存的 SSH 密码、私钥及口令。请单独保管备份密码。未保存的凭据需在新电脑上重新提供。</p>
+            </>:<>
+              <p>请输入导出时设置的备份密码，再选择可信的 .yansdssh 文件。</p>
+              <p className="hint">导入时会合并配置，保留本机已有配置和管理员密码。重复会话和主机指纹冲突的会话会自动跳过。</p>
+            </>}
+          </div>
+        </>}
         {exporting&&<>
           <p className="hint">勾选要备份的 SSH 账号和密码，使用独立密码加密为 KeePass 文件（.kdbx）。私钥、私钥口令和管理员密码均不导出。</p>
           {ready?<><div className="credential-header">
@@ -217,18 +260,20 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
         </>}
         {ready&&<form id={formID} key={page+generation} className="account-passwords" autoComplete="off" noValidate onSubmit={submit}
           onInput={()=>{setError('');setMessage('');setPath('')}}>
-          <Password label="当前管理员密码" name="current" disabled={busy} focus={!exporting&&!message}/>
-          <div className="account-pair">
-            <Password label={exporting?'导出密码':'新管理员密码'} name="next" hint={minimum} disabled={busy}/>
-            <Password label={exporting?'确认导出密码':'确认新管理员密码'} name="confirm" hint="再次输入密码" disabled={busy}/>
-          </div>
-          {!exporting&&<p className="hint">修改管理员密码后，已导出的文件仍需使用原导出密码打开。</p>}
+          {restore?<Password label="备份密码" name="next" disabled={busy} focus={!message}/>:<>
+            <Password label="当前管理员密码" name="current" disabled={busy} focus={!exporting&&!message}/>
+            <div className="account-pair">
+              <Password label={passwordLabel} name="next" hint={minimum} disabled={busy}/>
+              <Password label={'确认'+passwordLabel} name="confirm" hint="再次输入密码" disabled={busy}/>
+            </div>
+            {page==='password'&&<p className="hint">修改管理员密码后，已导出的文件仍需使用原导出密码打开。</p>}
+          </>}
         </form>}
       </>}
     </div>
     {(message||error)&&<div className="account-feedback">
       {error?<span className="error" role="alert">{error}</span>:<div role="status">
-        <span>{path||page!=='export'?<Check/>:null}{message}</span>{path&&<code>{path}</code>}
+        <span>{!message.startsWith('已取消')&&<Check/>}{message}</span>{path&&<code>{path}</code>}
       </div>}
     </div>}
     <footer>
@@ -236,8 +281,8 @@ export function Security({library,ask,close,lock,reload}:SecurityProps){
       <button className="secondary" type="button" onClick={close} disabled={busy}>关闭</button>
       {page==='credentials'?<button className="primary" disabled={busy||!eligible.length} onClick={()=>go('export')}>导出账号密码<ChevronRight/></button>:
         <button className="primary" type="submit" form={formID} disabled={busy||(exporting&&!ids.length)}>
-          {busy?<LoaderCircle className="spin"/>:exporting?<Download/>:<LockKeyhole/>}
-          {busy?'正在处理…':exporting?'加密导出':'保存修改'}
+          {busy?<LoaderCircle className="spin"/>:<SubmitIcon/>}
+          {busy?'正在处理…':submitLabel}
         </button>}
     </footer>
   </Dialog>

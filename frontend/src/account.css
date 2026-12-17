@@ -49,6 +49,12 @@
 .credential-list+.account-passwords{margin-top:17px}
 .account-passwords input{background:#11171f;height:37px}
 .account-pair{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.migration-actions{display:flex;gap:12px;margin-bottom:14px}
+.migration-actions button{flex:1;height:40px;background:#161e28;border:1px solid var(--border);border-radius:8px;color:#c1cdd9}
+.migration-actions button:hover:not(:disabled){border-color:#65808b}
+.migration-actions button[aria-pressed=true]{background:#193534;border-color:#377e70;color:var(--mint)}
+.migration-info{margin-bottom:16px;font-size:13px;line-height:1.65}
+.migration-info .hint{margin-top:5px;line-height:1.65;color:#a7b6c6}
 .account-feedback{margin:0 22px 14px;padding:10px 13px;background:#111923;border-radius:7px;color:var(--mint);font-size:13px;line-height:1.65;max-height:105px;overflow:auto;overflow-wrap:anywhere}
 .account-feedback span{display:flex;align-items:center;gap:7px}
 .account-feedback code{display:block;user-select:text;color:#c3d0de;font:12px/1.65 Consolas,"Microsoft YaHei UI",monospace;margin-top:3px}
@@ -65,4 +71,6 @@
   .account-dialog .segment{margin-top:12px}
   .account-scroll{padding-block:12px}
   .account-passwords{gap:9px}
+  .migration-actions,.migration-info{margin-bottom:10px}
+  .migration-actions button{height:34px}
 }

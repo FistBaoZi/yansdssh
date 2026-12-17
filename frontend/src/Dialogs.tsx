@@ -33,6 +33,7 @@ export function Editor({edit,groups,close,submit}:{
     isKey===!!edit.profile.keyPath&&(!isKey||p.keyPath===edit.profile.keyPath)
   const available=sameTarget&&!!edit.profile.saved
   const useSaved=available&&!manual&&mode==='login'
+  const importedKey=p.keyPath===':yansdssh-key:'
   const [working,setWorking]=useState(false)
   const [error,setError]=useState('')
   const change=(u:Partial<Profile>)=>{if(!('name' in u)&&!('groupId' in u)){setSecret('');setShow(false)}setP({...p,...u});setError('')}
@@ -52,7 +53,7 @@ export function Editor({edit,groups,close,submit}:{
     const connect=!isEdit&&!onlySave
     if(!p.host.trim()||!p.username.trim())return setError('请填写主机地址和用户名')
     if(!Number.isInteger(p.port)||p.port<1||p.port>65535)return setError('端口应为 1 到 65535 之间的整数')
-    if(isKey&&!p.keyPath.trim())return setError('请选择私钥文件')
+    if(isKey&&(!p.keyPath.trim()||(importedKey&&connect&&!useSaved)))return setError('请选择本机私钥文件')
     setWorking(true)
     try {
       await submit({...p,host:p.host.trim(),username:p.username.trim(),name:p.name.trim(),keyPath:isKey?p.keyPath:'',id:login&&!sameTarget?'':p.id,saved:useSaved},!connect||save,connect?{secret:useSaved?'':secret,remember,useSaved}:undefined)
@@ -79,7 +80,7 @@ export function Editor({edit,groups,close,submit}:{
             <button type="button" aria-pressed={isKey} onClick={()=>auth(true)}><KeyRound/>私钥</button>
           </div>
         </div>
-        {isKey&&!useSaved&&<label>私钥文件<div className="adorn"><input placeholder="选择 OpenSSH 或 PEM 私钥" value={p.keyPath} onChange={e=>change({keyPath:e.target.value})} spellCheck={false}/><button type="button" className="icon" title="浏览私钥文件" onClick={browse}><FolderOpen/></button></div></label>}
+        {isKey&&!useSaved&&<label>私钥文件<div className="adorn"><input placeholder={importedKey&&isEdit&&available?'已导入私钥，留空保留原凭据':'选择本机 OpenSSH 或 PEM 私钥'} value={importedKey?'':p.keyPath} onChange={e=>change({keyPath:e.target.value})} spellCheck={false}/><button type="button" className="icon" title="浏览私钥文件" onClick={browse}><FolderOpen/></button></div></label>}
         {useSaved&&<div className="saved-login"><ShieldCheck/><span>使用已保存的{isKey?'私钥':'密码'}</span><button type="button" className="subtle" onClick={()=>setManual(true)}>重新输入</button></div>}
         {!isEdit&&!useSaved&&<label>{isKey?'私钥口令':'密码'}<div className="adorn">
           <input type={show?'text':'password'} value={secret} autoComplete="new-password" data-initial={login?'':undefined}

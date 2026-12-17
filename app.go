@@ -216,6 +216,9 @@ func (a *App) connect(id string, p Profile, auth ConnectionAuth, cols, rows int,
 			return err
 		}
 	} else {
+		if p.KeyPath == importedKey {
+			return errors.New("请在本机重新选择私钥文件，或使用已保存的私钥")
+		}
 		if p.KeyPath != "" {
 			creds.Key, err = remote.ReadKey(p.KeyPath)
 			if err != nil {

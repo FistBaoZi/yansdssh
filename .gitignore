@@ -18,6 +18,7 @@
 .env
 .env.*
 *.kdbx
+*.yansdssh
 *.pem
 *.key
 *.pfx
