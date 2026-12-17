@@ -1,0 +1,30 @@
+.server-monitor[open]{display:flex;flex-direction:column;overflow:hidden;width:min(508px,92vw);font-variant-numeric:tabular-nums}
+.server-monitor .dialog-head,.server-monitor footer{flex-shrink:0}
+.monitor-scroll{overflow:auto;padding:18px 22px 23px}
+.monitor-host{font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;user-select:text;color:#a5bbc8}
+.monitor-loading,.monitor-error{display:flex;align-items:center;justify-content:center;gap:10px;color:#b6c7d7;min-height:130px}
+.monitor-error{align-items:flex-start;min-height:0;border-radius:8px;background:#422d28;color:#ffd0b1;font-size:13px;line-height:1.8;padding:14px;overflow-wrap:anywhere}
+.monitor-host+.monitor-error{margin-top:12px}
+.monitor-error svg{margin-top:3px}
+.monitor-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-block:15px 22px}
+.monitor-summary>div{border-radius:10px;background:#141b23;border:1px solid #2b3744;padding:14px}
+.server-monitor h3{color:#c2cedb;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;margin:0}
+.server-monitor h3 svg,.monitor-loading svg{color:var(--mint)}
+.monitor-summary strong{display:block;font-size:25px;margin:7px 0 6px}
+.server-monitor small,.monitor-state{color:#9cabbc;font-size:12px}
+.monitor-summary small{display:block;margin-top:9px}
+.monitor-meter{height:6px;border-radius:4px;overflow:hidden;background:#334150}
+.monitor-meter>div{height:100%;border-radius:inherit;background:var(--mint);transition:width .28s ease-out}
+.monitor-meter[data-level="warm"]>div{background:#eac37c}
+.monitor-meter[data-level="high"]>div{background:#f48d86}
+.server-monitor h3.monitor-storage{padding-bottom:9px;border-bottom:1px solid #2b3643}
+.monitor-storage small,.monitor-disk small{margin-left:auto}
+.monitor-disk{margin-top:13px}
+.monitor-disk>div:first-child{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.monitor-disk code{font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;user-select:text}
+.monitor-disk b{font-size:13px;min-width:50px;text-align:right}
+.monitor-disk small{flex-shrink:0}
+.monitor-state{display:flex;flex-direction:column;gap:2px;margin-right:auto}
+.monitor-state span{color:#c7d4df}
+.server-monitor footer button svg{width:15px;height:15px}
+.server-monitor .hint{margin-top:12px}

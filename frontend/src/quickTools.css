@@ -1,0 +1,22 @@
+.quick-tools{width:min(528px,92vw)}
+.quick-tools .form-body{gap:13px}
+.quick-tools p{overflow-wrap:anywhere}
+.quick-tools textarea{font:14px/1.6 Consolas,"Microsoft YaHei UI",monospace;resize:vertical;min-height:78px;max-height:180px;background:#11171f;color:#edf2f6;padding:9px 12px;border:1px solid #323d49;border-radius:7px;outline:none;user-select:text}
+.quick-tools textarea:focus{border-color:#58c9b0;box-shadow:0 0 0 2px #60e0c31a}
+.quick-actions{display:flex;align-items:center;gap:12px}
+.quick-actions button{padding:0 13px;font-size:13px;gap:6px}
+.quick-location,.quick-pick div{min-width:0;flex:1}
+.quick-location small,.quick-tools code{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-tools code{min-width:0;font-family:Consolas,"Microsoft YaHei UI",monospace;user-select:text}
+.quick-location small{color:var(--muted);margin-bottom:4px}
+.quick-items{max-height:min(328px,42vh);overflow:auto;overscroll-behavior:contain}
+.quick-item{display:flex;align-items:center;padding-right:4px;border-radius:8px;gap:4px}
+.quick-item+.quick-item{border-top:1px solid #29333e}
+.quick-item:focus-within,.quick-item:hover{background:#202a35}
+.quick-item .quick-pick{flex:1;justify-content:flex-start;padding:12px 9px;gap:9px;text-align:left;border-radius:8px}
+.quick-pick b{display:block;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;color:#d9e4ef;font-size:13px}
+.quick-pick code{color:#adbbcb;flex:1;user-select:none;white-space:pre}
+.quick-pick small,.quick-pick:hover code,.quick-pick:hover b{color:var(--mint)}
+.quick-pick svg{color:#87a7b9;width:15px}
+.quick-item .remove:hover:not(:disabled){color:var(--danger)}
+.quick-item .icon svg{width:15px;height:15px}

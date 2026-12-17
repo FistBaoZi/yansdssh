@@ -1,0 +1,7 @@
+* text=auto
+*.go text eol=lf
+*.tsx text eol=lf
+*.ts text eol=lf
+*.css text eol=lf
+*.ps1 text eol=crlf
+*.ico binary

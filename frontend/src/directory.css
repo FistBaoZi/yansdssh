@@ -1,0 +1,53 @@
+.directory-title{display:flex;align-items:center;gap:4px;flex-shrink:0;margin-top:17px;height:32px;font-size:13px;color:#b6c0ce;font-weight:500;white-space:nowrap}
+.directory-title span{margin-right:auto}
+.directory-title button.icon{width:26px;height:26px}
+.directory-title button.icon svg{width:16px}
+.directory-title .favorites-toggle[aria-pressed=true]{background:#ffca6920}
+.directory-title .favorites-toggle[aria-pressed=true] svg,.directory-menu button .favorite-star,.profile .load svg.favorite-star{color:#f4c571;fill:#f4c571}
+.sidebar .no-profile small{font-size:12px;color:var(--muted)}
+.sidebar .no-profile .subtle{color:var(--mint)}
+.sidebar .filter{flex-shrink:0}
+.sidebar .profile-list{min-height:0;overflow-x:hidden;overscroll-behavior:contain}
+.session-group{margin-bottom:4px}
+.folder-row,.profile{position:relative;display:flex;align-items:center;border-radius:7px;color:#cad3df}
+.folder-row:hover,.profile:hover{background:#202934}
+.folder-name,.profile .load{flex:1;justify-content:flex-start;text-align:left;gap:7px;border-radius:7px}
+.folder-name{padding:0 9px 0 5px;height:33px;font-size:13px}
+.folder-name svg:first-child{width:14px;height:14px;color:#95a4b6}
+.folder-name svg:nth-child(2){color:#7fa8d4;fill:#7fa8d41a;width:16px}
+.folder-name b,.load span,.load b,.load small,.directory-menu button span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.folder-name small{color:#8e9cac;font-size:12px;margin-left:auto;font-variant-numeric:tabular-nums}
+.folder-row:focus-within .folder-name small,.folder-row:hover .folder-name small{display:none}
+.folder-children{margin:1px 0 5px 12px;border-left:1px solid #2e3946;padding-left:5px}
+.profile{margin-top:2px}
+.profile .load{padding:6px 9px;height:50px;gap:9px}
+.profile .load svg{color:#86a6ad;width:15px}
+.load b{font-size:13px;font-weight:500;color:#e0e7ef}
+.load small{color:var(--muted);font-size:12px}
+.profile.chosen{background:#1b3938;box-shadow:inset 2px 0 #59debf}
+.profile.chosen .load b,.profile.chosen .load svg{color:var(--mint)}
+.profile.chosen .load small{color:#a3c6c1}
+.sidebar .row-menu{position:absolute;right:3px;width:26px;height:26px;opacity:0;pointer-events:none}
+:is(.folder-row,.profile):is(:hover,:focus-within) .row-menu{opacity:1;pointer-events:auto}
+:is(.folder-row,.profile):is(:hover,:focus-within)>button:first-child{padding-right:31px}
+.empty-folder{display:flex;justify-content:flex-start;padding-left:8px;color:var(--dim);font-size:12px;min-height:29px}
+.empty-folder svg,.no-profile .subtle svg{width:14px;height:14px;color:inherit}
+.empty-folder:hover,.directory-title .icon:hover{color:var(--mint)}
+.directory-menu{position:fixed;z-index:120;max-height:calc(100dvh - 12px);width:198px;overflow-y:auto;overscroll-behavior:contain;padding:5px;border:1px solid #3b4652;border-radius:10px;background:#1e2630;box-shadow:0 14px 40px #03060988,0 2px 6px #0004}
+.directory-menu button{display:flex;justify-content:flex-start;width:100%;height:34px;padding:0 10px;border-radius:5px;gap:10px;color:#dee6ee;font-size:13px}
+.directory-menu button svg{width:15px;color:#abb9c8}
+.directory-menu button span{margin-right:auto}
+.directory-menu button small{color:#8695a6;font-size:12px}
+.directory-menu button.separate{position:relative;margin-top:9px}
+.directory-menu button.separate::before{content:"";position:absolute;top:-5px;left:6px;right:6px;height:1px;background:#34404d}
+.directory-menu button:hover:not(:disabled),.directory-menu button:focus-visible{background:#303d4a;outline:none}
+.directory-menu button:disabled{color:var(--mint);opacity:1}
+.directory-menu button:disabled svg{color:inherit}
+.directory-menu button[role=menuitem]:hover{outline:0}
+.directory-menu button.destructive,.directory-menu button.destructive svg{color:var(--danger)}
+.directory-menu button.destructive:hover:not(:disabled){background:#48292f}
+.profile-identity{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,38%);gap:14px}
+.profile-identity label{min-width:0}
+.profile-identity select{border:1px solid #323d49;border-radius:7px;height:38px;background:#11171f;color:#edf2f6;padding:0 8px;font:inherit;font-size:14px;min-width:0;width:100%;text-overflow:ellipsis}
+.profile-identity select:focus{outline:none;border-color:#58c9b0;box-shadow:0 0 0 2px #60e0c31a}
+.group-dialog{width:390px}

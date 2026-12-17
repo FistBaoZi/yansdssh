@@ -1,0 +1,31 @@
+# 依赖、编译结果和本地联测
+/frontend/node_modules/
+/frontend/dist/
+/output/
+/.playwright-cli/
+/playwright-report/
+/test-results/
+*.syso
+*.exe
+*.zip
+*.test
+*.log
+*.part
+*.tmp
+*.out
+
+# 仅在本机使用
+.env
+.env.*
+*.kdbx
+*.pem
+*.key
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+library.json
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
