@@ -9,6 +9,7 @@ import type { TerminalChange } from './Reconnect'
 import { UnlockScreen, Security } from './Account'
 import type { ConnectionAuth } from './api'
 import { Landscape } from './Landscape'
+import { AppUpdate } from './AppUpdate'
 import logo from '../../build/windows/logo.svg'
 import './style.css'
 
@@ -230,6 +231,7 @@ function App({locked}:{locked:()=>void}){
     <aside className="sidebar">
       <SessionDirectory ref={directory} library={library} connect={connectProfile} options={login}
         edit={setEdit} remove={remove} reload={reload} ask={ask} notify={notify}/>
+      <AppUpdate notify={notify}/>
       <button className="transfer-button" onClick={()=>setDialog('transfers')}><ArrowUpDown/>文件传输{running>0&&<span>{running}</span>}<ChevronRight/></button>
       <div className="online"><Activity/><span>{total} 个活动连接</span></div>
     </aside>

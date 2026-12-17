@@ -9,16 +9,16 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.5.0.0",
-          "product_version": "1.5.0.0"
+          "file_version": "1.6.0.0",
+          "product_version": "1.6.0.0"
         },
         "info": {
           "0804": {
             "FileDescription": "烟神殿SSH",
-            "FileVersion": "1.5.0",
+            "FileVersion": "1.6.0",
             "InternalName": "yansdssh",
             "ProductName": "烟神殿SSH",
-            "ProductVersion": "1.5.0",
+            "ProductVersion": "1.6.0",
             "Comments": "SSH 终端与 SFTP 文件传输工具"
           }
         }

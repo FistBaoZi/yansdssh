@@ -42,7 +42,10 @@ export type Notify=(message:string,failure?:boolean)=>void
 export type Ask=(request:Omit<Prompt,'id'>)=>Promise<boolean>
 
 export type ConnectionAuth={secret:string;remember:boolean;useSaved:boolean}
+export type UpdateStatus={currentVersion:string;latestVersion:string;available:boolean;notes:string}
 interface API {
+  CheckForUpdates():Promise<UpdateStatus>
+  InstallUpdate(version:string):Promise<void>
   AuthStatus():Promise<{configured:boolean;unlocked:boolean}>
   SetAdminPassword(password:string):Promise<void>
   Unlock(password:string):Promise<void>

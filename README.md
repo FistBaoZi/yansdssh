@@ -8,10 +8,13 @@
 - 使用密码或私钥登录，核对主机指纹，网络中断后可自动重连。
 - 通过 SFTP 拖拽传输文件和文件夹、校验断点并续传、查找文件、编辑远程文本、收藏目录。
 - 收藏单行命令，点击填入终端后按回车执行。监控面板可查看 Linux 的 CPU、内存和磁盘使用情况。
+- 解锁后自动检查 GitHub 正式版。确认安装后下载并校验 Windows 程序，重启时断开当前 SSH 连接。
 
 ## 使用
 
-双击 `烟神殿SSH.exe`。首次启动时设置管理员密码，之后用此密码解锁。程序依赖 Microsoft Edge WebView2 运行时。管理员密码无法找回，请妥善保管。
+从 [GitHub Releases](https://github.com/FistBaoZi/yansdssh/releases/latest) 下载 `yansdssh-windows-x64.zip`，解压到可写目录，双击 `烟神殿SSH.exe`。首次启动时设置管理员密码，之后用此密码解锁。程序依赖 Microsoft Edge WebView2 运行时。管理员密码无法找回，请妥善保管。
+
+1.5.0 及更早版本需要手动下载一次。1.6.0 起可在左侧「版本更新」查看更新说明和下载进度。请先完成传输、结束拖拽并保存和关闭远程编辑器。更新仅替换当前 EXE，保留原有配置。
 
 成功连接后默认加密保存 SSH 凭据，可在连接时取消勾选。“安全设置”支持导出选中的 SSH 用户名和密码到加密的 KeePass 数据库，私钥和管理员密码不会导出。
 
@@ -26,6 +29,14 @@
 ```
 
 脚本按锁文件安装前端依赖，生成前端与 Windows 资源，运行 Go 测试，并输出 `output/烟神殿SSH.exe` 和 `烟神殿SSH-Windows-x64.zip`。
+
+## 发布 Windows x64 版本
+
+1. 在项目根目录执行 `npm.cmd --prefix frontend version patch --no-git-tag-version`，也可以把 `patch` 改成 `minor` 或 `major`。构建脚本和客户端统一使用 `frontend/package.json` 的版本号。
+2. 在 `docs/releases/vX.Y.Z.md` 中填写对应版本的更新说明。提交并推送包含更新说明、程序和锁文件的代码。
+3. 在该提交上执行 `git tag vX.Y.Z` 和 `git push origin vX.Y.Z`，将 `X.Y.Z` 换成实际版本号。普通分支提交不会发布。也可在 [Actions](https://github.com/FistBaoZi/yansdssh/actions/workflows/release.yml) 手动指定已推送的标签。
+
+工作流校验标签、运行测试和静态检查，成功后创建正式 Release，包含 `yansdssh-windows-x64.exe` 和 `yansdssh-windows-x64.zip`。已发布的版本不会被覆盖。编辑发布说明时请保留末尾的 SHA-256 注释，客户端用它验证 EXE 完整性。
 
 ## 开发与测试
 

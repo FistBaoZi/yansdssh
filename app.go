@@ -20,6 +20,7 @@ type App struct {
 	jobs       map[string]context.CancelFunc
 	slots      chan struct{}
 	quitting   bool
+	updating   bool
 	editorOpen bool
 	dragging   bool
 	transfers  sync.WaitGroup
@@ -75,6 +76,10 @@ func (a *App) shutdown(context.Context) {
 
 func (a *App) Logout() error {
 	a.mu.Lock()
+	if a.updating {
+		a.mu.Unlock()
+		return errors.New("请等待版本更新完成")
+	}
 	if a.editorOpen || a.dragging {
 		a.mu.Unlock()
 		return errors.New("请先结束拖拽或关闭远程编辑器")

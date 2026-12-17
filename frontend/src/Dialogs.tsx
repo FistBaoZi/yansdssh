@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Check, ChevronRight, Eye, EyeOff, FolderOpen, Fingerprint, History, KeyRound, LockKeyhole, Minus, Plus, Server, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
 import { api, address, bytes, errorText, inProgress, type Job, type Group, type Profile, type ConnectionAuth, type Prompt, type Library, type Ask, type Notify } from './api'
+import metadata from '../package.json'
 
 export function Dialog({title,icon,children,close,kind=''}:{title:string;icon:ReactNode;children:ReactNode;close:()=>void;kind?:string}) {
   const ref=useRef<HTMLDialogElement>(null)
@@ -147,7 +148,7 @@ export function Settings({library,close,reload,size,setSize,ask,notify,shortcuts
           }}><Trash2/></button></div>)}
       </>}
     </div>
-    <footer><span className="version">烟神殿SSH　1.5.0</span><button className="secondary" onClick={close}>完成</button></footer>
+    <footer><span className="version">烟神殿SSH　{metadata.version}</span><button className="secondary" onClick={close}>完成</button></footer>
   </Dialog>
 }
 

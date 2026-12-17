@@ -1,0 +1,142 @@
+name: 发布 Windows x64 版本
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已推送的正式版本标签，例如 v1.6.0
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: windows-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    name: 构建与测试
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - name: 检查标签格式
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+            throw '请使用 vX.Y.Z 格式的正式版本标签'
+          }
+
+      - name: 获取标签对应的源码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: 核对项目版本
+        id: version
+        run: |
+          $version = (Get-Content -LiteralPath frontend/package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -cne "v$version") { throw "标签必须与项目版本 v$version 一致" }
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw '无法读取提交' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $commit -ne $env:GITHUB_SHA) { throw '标签指向的提交已更改' }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+
+      - name: 安装 Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 构建 Windows x64 程序并运行测试
+        run: |
+          .\build-release.ps1
+          node --test frontend/tests/*.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw '前端测试失败' }
+          go vet -tags 'desktop,production' ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go 静态检查失败' }
+
+      - name: 整理发布附件和更新记录
+        run: |
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          Copy-Item -LiteralPath 'output/烟神殿SSH.exe' -Destination release-assets/yansdssh-windows-x64.exe
+          Copy-Item -LiteralPath '烟神殿SSH-Windows-x64.zip' -Destination release-assets/yansdssh-windows-x64.zip
+          $notes = "docs/releases/$env:RELEASE_TAG.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) {
+            Copy-Item -LiteralPath $notes -Destination release-assets/notes.md
+          }
+
+      - name: 保存本次构建
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: 创建 GitHub Release
+    needs: build
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - name: 下载已测试的程序
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: release-assets
+
+      - name: 生成中文发布说明和更新校验值
+        working-directory: release-assets
+        run: |
+          $digest = (Get-FileHash -LiteralPath yansdssh-windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = ''
+          if (Test-Path -LiteralPath notes.md -PathType Leaf) {
+            $notes = (Get-Content -LiteralPath notes.md -Raw -Encoding UTF8) -as [string]
+            if ($notes.Contains('<!-- yansdssh-update-sha256:')) { throw '更新记录包含保留的校验标记' }
+          }
+          $body = @(
+            $notes.Trim()
+            ''
+            '## Windows x64 下载'
+            ''
+            '首次使用请下载 `yansdssh-windows-x64.zip`，解压后运行 `烟神殿SSH.exe`。压缩包内附使用说明和第三方许可。'
+            '单文件程序 `yansdssh-windows-x64.exe` 也可直接运行。程序需要 Microsoft Edge WebView2 运行时。'
+            ''
+            "<!-- yansdssh-update-sha256:$digest -->"
+          ) -join "`n"
+          Set-Content -LiteralPath ../release-notes.md -Value $body.Trim() -Encoding utf8NoBOM -NoNewline
+
+      - name: 发布到现有标签
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $repo = $env:GITHUB_REPOSITORY
+          $commit = gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $env:BUILD_COMMIT) { throw '标签已丢失或指向的提交已更改' }
+          gh release create $tag --repo $repo --verify-tag --title "烟神殿SSH $tag" --notes-file release-notes.md `
+            release-assets/yansdssh-windows-x64.exe release-assets/yansdssh-windows-x64.zip
+          if ($LASTEXITCODE -ne 0) { throw '发布失败，请检查同名 Release 是否已存在' }

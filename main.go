@@ -27,6 +27,9 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) beforeClose(ctx context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.updating && !a.quitting {
+		return true
+	}
 	if a.quitting || (len(a.sessions) == 0 && len(a.jobs) == 0 && !a.editorOpen) {
 		return false
 	}
@@ -46,12 +49,17 @@ func (a *App) EditorOpen(open bool) {
 
 func (a *App) Exit() {
 	a.mu.Lock()
+	if a.updating {
+		a.mu.Unlock()
+		return
+	}
 	a.quitting = true
 	a.mu.Unlock()
 	runtime.Quit(a.ctx)
 }
 
 func main() {
+	finishUpdate()
 	dir, err := os.UserConfigDir()
 	if err == nil {
 		dir = filepath.Join(dir, "YunQiaoSSH")
