@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Activity, CircleAlert, Cpu, HardDrive, LoaderCircle, MemoryStick, RefreshCw } from 'lucide-react'
 import { api, bytes, errorText } from './api'
@@ -7,55 +7,57 @@ import './monitor.css'
 
 type Usage={used:number;total:number}
 type Sample={session:string;cpu:number;memory:Usage;disks:(Usage&{mount:string})[]}
-const monitor=api as typeof api & {ServerMetrics:(id:string)=>Promise<Sample>}
+type Reading={id:string;sample?:Sample;time?:string;error?:string}
+const metricsAPI=api as typeof api & {ServerMetrics:(id:string)=>Promise<Sample>}
 const percent=(u:Usage)=>100*u.used/u.total
 const capacity=(u:Usage)=>bytes(u.used)+' / '+bytes(u.total)
+const level=(value:number)=>value>=90?'high':value>=75?'warm':'normal'
 const interval=5000
 
-export function MonitorButton({id,visible}:{id:string;visible:boolean}){
+// A pane and its detail dialog share the same poller. Rapid tab switches
+// must not open another SSH channel while the previous sample is pending.
+export function useServerMonitor(id:string,active:boolean){
   const [open,setOpen]=useState(false)
-  useEffect(()=>{if(!visible)setOpen(false)},[visible])
-  return <>
-    <button type="button" title="服务器监控" className="icon" onClick={()=>setOpen(true)}><Activity/></button>
-    {open&&visible&&createPortal(<ServerMonitor key={id} id={id} close={()=>setOpen(false)}/>,document.body)}
-  </>
-}
+  const [reading,setReading]=useState<Reading>({id})
+  const [loading,setLoading]=useState(false)
+  const pending=useRef<{id:string;promise:Promise<Sample>}|null>(null)
+  const refreshNow=useRef<()=>void>(()=>{})
 
-function Meter({label,value}:{label:string;value:number}){
-  return <div className="monitor-meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100}
-    aria-valuenow={Number(value.toFixed(1))} data-level={value>=90?'high':value>=75?'warm':'normal'}>
-    <div style={{width:value+'%'}}/>
-  </div>
-}
-
-function ServerMonitor({id,close}:{id:string;close:()=>void}){
-  const [sample,setSample]=useState<Sample>()
-  const [error,setError]=useState('')
-  const [time,setTime]=useState('')
-  const [request,setRequest]=useState(0)
-  const [loading,setLoading]=useState(true)
   useEffect(()=>{
-    let disposed=false, busy=false, timer=0
+    setOpen(false)
+    if(!active)return
+    let disposed=false,busy=false,timer=0
     async function refresh(){
       if(busy||disposed||document.hidden)return
+      window.clearTimeout(timer)
       busy=true
       const start=Date.now()
       setLoading(true)
+      let delay=interval
       try{
-        const current=await monitor.ServerMetrics(id)
+        if(pending.current?.id!==id){
+          const promise=metricsAPI.ServerMetrics(id).finally(()=>{
+            if(pending.current?.promise===promise)pending.current=null
+          })
+          pending.current={id,promise}
+        }
+        const sample=await pending.current.promise
         if(disposed)return
-        setSample(current)
-        setTime(new Date().toLocaleTimeString('zh-CN',{hour12:false}))
-        setError('')
-        if(!document.hidden)timer=window.setTimeout(refresh,Math.max(1000,interval-(Date.now()-start)))
+        setReading({id,sample,time:new Date().toLocaleTimeString('zh-CN',{hour12:false})})
       }catch(e){
-        if(!disposed)setError(errorText(e))
+        if(disposed)return
+        delay=60000
+        setReading(prev=>({...(prev.id===id?prev:{id}),error:errorText(e)}))
       }finally{
         busy=false
-        if(!disposed)setLoading(false)
+        if(!disposed){
+          setLoading(false)
+          if(!document.hidden)timer=window.setTimeout(refresh,Math.max(1000,delay-(Date.now()-start)))
+        }
       }
     }
-    const toggle=()=>{
+    refreshNow.current=refresh
+    function toggle(){
       window.clearTimeout(timer)
       if(!document.hidden)void refresh()
     }
@@ -66,7 +68,57 @@ function ServerMonitor({id,close}:{id:string;close:()=>void}){
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange',toggle)
     }
-  },[id,request])
+  },[id,active])
+
+  const current:Reading=reading.id===id?reading:{id}
+  return {...current,loading,open:active&&open,setOpen,refresh:()=>refreshNow.current()}
+}
+
+type MonitorProps={monitor:ReturnType<typeof useServerMonitor>}
+
+export function MonitorButton({monitor}:MonitorProps){
+  return <>
+    <button type="button" title="服务器监控" aria-haspopup="dialog" className="icon" onClick={()=>monitor.setOpen(true)}><Activity/></button>
+    {monitor.open&&createPortal(<ServerMonitor monitor={monitor}/>,document.body)}
+  </>
+}
+
+function Metric({icon:Icon,label,value}:{icon:typeof Cpu;label:string;value?:number}){
+  return <span className="monitor-stat" data-level={level(value??0)}>
+    <Icon aria-hidden="true"/><span className="metric-label">{label}</span>
+    <span className="metric-bar" aria-hidden="true"><i style={{width:(value??0)+'%'}}/></span>
+    {value==null?'—':<><b>{value.toFixed(1)}%</b><b className="compact">{Math.round(value)}%</b></>}
+  </span>
+}
+
+export function MonitorSummary({monitor}:MonitorProps){
+  const {sample,error}=monitor
+  const disk=sample?.disks.find(d=>d.mount==='/')??sample?.disks[0]
+  const details=error||(sample?[
+    'CPU '+sample.cpu.toFixed(1)+'%',
+    '内存 '+percent(sample.memory).toFixed(1)+'%（'+capacity(sample.memory)+'）',
+    disk?'磁盘 '+disk.mount+'　'+percent(disk).toFixed(1)+'%（'+capacity(disk)+'）':'未获取到磁盘信息',
+  ].join('　·　'):'正在采样')
+  return <button type="button" className="monitor-strip" title={details+'\n点击查看服务器监控'} aria-label={'服务器监控，'+details}
+    aria-haspopup="dialog" onClick={()=>monitor.setOpen(true)}>
+    {error?<><CircleAlert/>监控不可用</>:sample?<>
+      <Metric icon={Cpu} label="CPU" value={sample.cpu}/>
+      <Metric icon={MemoryStick} label="内存" value={percent(sample.memory)}/>
+      <Metric icon={HardDrive} label="磁盘" value={disk?percent(disk):undefined}/>
+    </>:<><LoaderCircle className="spin"/>正在采样</>}
+  </button>
+}
+
+function Meter({label,value}:{label:string;value:number}){
+  return <div className="monitor-meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100}
+    aria-valuenow={Number(value.toFixed(1))} data-level={level(value)}>
+    <div style={{width:value+'%'}}/>
+  </div>
+}
+
+function ServerMonitor({monitor}:MonitorProps){
+  const {sample,error,time,loading,refresh}=monitor
+  const close=()=>monitor.setOpen(false)
   return <Dialog title="服务器监控" icon={<Activity/>} close={close} kind="server-monitor">
     <div className="monitor-scroll">
       {sample?.session&&<div className="monitor-host" title={sample.session}>{sample.session}</div>}
@@ -98,9 +150,9 @@ function ServerMonitor({id,close}:{id:string;close:()=>void}){
     <footer>
       <div className="monitor-state" role="status">
         {time&&<span>{time} 更新</span>}
-        {error?'自动刷新已暂停':'每 5 秒自动刷新'}
+        {error?'每分钟自动重试':'每 5 秒自动刷新'}
       </div>
-      <button className="secondary" disabled={loading} onClick={()=>setRequest(n=>n+1)}>
+      <button className="secondary" disabled={loading} onClick={refresh}>
         <RefreshCw className={loading?'spin':''}/>{error?'重试':'刷新'}
       </button>
       <button className="primary" onClick={close}>完成</button>

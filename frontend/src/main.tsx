@@ -1,10 +1,11 @@
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity, ArrowRight, ArrowUpDown, BookmarkPlus, Check, ChevronRight, CircleAlert, Clock3, Copy, History, House, Keyboard, LayoutGrid, Minus, Monitor, PanelLeft, Plus, Settings, ShieldCheck, Square, SquareTerminal, Trash2, UserRound, X } from 'lucide-react'
+import { Activity, ArrowRight, ArrowUpDown, BookmarkPlus, Check, ChevronRight, CircleAlert, Clock3, Copy, FolderOpen, History, House, Keyboard, LayoutGrid, LoaderCircle, Minus, Monitor, PanelLeft, Plus, Settings, ShieldCheck, Square, SquareTerminal, Trash2, UserRound, X } from 'lucide-react'
 import { SessionDirectory, type DirectoryHandle } from './SessionDirectory'
 import { api, rt, address, defaults, errorText, initial, inProgress, on, readableTime, type Ask, type Job, type Library, type Profile, type Prompt, type Tab } from './api'
 import { Editor, Question, Settings as Preferences, Transfers, type Edit } from './Dialogs'
 import { Workspace } from './Workspace'
+import { RemoteFiles } from './RemoteFiles'
 import type { TerminalChange } from './Reconnect'
 import { UnlockScreen, Security } from './Account'
 import type { ConnectionAuth } from './api'
@@ -53,6 +54,14 @@ function App({locked}:{locked:()=>void}){
   const [jobs,setJobs]=useState<Job[]>([])
   const [toast,setToast]=useState({message:'',failure:false})
   const [side,setSide]=useState(true)
+  const [sidebarTab,setSidebarTab]=useState<'sessions'|'files'>('sessions')
+  const filesOpen=side&&sidebarTab==='files'
+  const currentTab=tabs.find(tab=>tab.id===active)
+  const fileSearch=useRef<HTMLInputElement>(null)
+  function showSidebar(tab:'sessions'|'files'){
+    setSide(true)
+    setSidebarTab(tab)
+  }
   const [maximized,setMaximized]=useState(false)
   const [fontSize,setFontSize]=useState(()=>Math.max(11,Math.min(26,Number(localStorage.getItem('terminal-size'))||15)))
   const [quick,setQuick]=useState(defaults)
@@ -111,10 +120,13 @@ function App({locked}:{locked:()=>void}){
   },[reload,ask,notify])
 
   useEffect(()=>{
-    tabBar.current?.querySelector('.selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    const bar=tabBar.current!
+    const observer=new ResizeObserver(()=>bar.querySelector('.selected')?.scrollIntoView({block:'nearest',inline:'nearest'}))
+    observer.observe(bar)
+    return ()=>observer.disconnect()
   },[active])
   const newProfile=()=>setEdit({mode:'new',profile:defaults})
-  const searchProfiles=()=>{setSide(true);requestAnimationFrame(()=>directory.current?.search())}
+  const searchProfiles=()=>{showSidebar('sessions');requestAnimationFrame(()=>directory.current?.search())}
   async function lock(){
     if((tabs.some(t=>t.state!=='closed')||jobs.some(inProgress))&&!await ask({kind:'danger',title:'锁定烟神殿SSH？',detail:'当前 SSH 连接会断开，进行中的传输会取消。',action:'锁定'}))return
     try{
@@ -133,6 +145,7 @@ function App({locked}:{locked:()=>void}){
     if(save){
       p=await api.SaveProfile(p)
       await reload()
+      if(secret===undefined)showSidebar('sessions')
       directory.current?.reveal(p)
       if(secret===undefined)notify('会话已保存')
     }
@@ -179,6 +192,16 @@ function App({locked}:{locked:()=>void}){
   }
   useEffect(()=>{
     const handle=(e:KeyboardEvent)=>{
+      if(e.ctrlKey&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='l'){
+        if(document.querySelector('dialog[open]'))return
+        e.preventDefault()
+        e.stopPropagation()
+        if(!e.repeat){
+          showSidebar('files')
+          requestAnimationFrame(()=>{fileSearch.current?.focus();fileSearch.current?.select()})
+        }
+        return
+      }
       if(e.ctrlKey&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='d'){
         e.preventDefault()
         e.stopPropagation()
@@ -202,13 +225,14 @@ function App({locked}:{locked:()=>void}){
     return ()=>window.removeEventListener('keydown',handle,true)
   })
 
-  const running=jobs.filter(inProgress).length
+  const running=jobs.filter(inProgress)
+  const transferring=running.find(job=>job.session===(currentTab?.wire??active))??running[0]
   const total=tabs.filter(t=>t.state==='connected').length
   const prompt=prompts[0]
   return <div className={'app'+(side?'':' collapsed')}>
     <header className="chrome">
       <div className="brand"><img src={logo} alt=""/><b>烟神殿<span>SSH</span></b>
-        <button className="icon" title={side?'收起会话栏':'展开会话栏'} onClick={()=>setSide(!side)}><PanelLeft/></button>
+        <button className="icon" title={side?'收起侧栏':'展开侧栏'} aria-expanded={side} aria-controls="sidebar" onClick={()=>setSide(!side)}><PanelLeft/></button>
       </div>
       <div className="tabs" ref={tabBar} onWheel={e=>{e.currentTarget.scrollLeft+=e.deltaY}}>
         <button className={'tab home-tab'+(!active?' selected':'')} onClick={()=>setActive('')}><House/>首页</button>
@@ -228,11 +252,47 @@ function App({locked}:{locked:()=>void}){
       <button className="win" title={maximized?'还原':'最大化'} onClick={()=>rt?.WindowToggleMaximise()}>{maximized?<Copy/>:<Square/>}</button>
       <button className="win quit" title="关闭" onClick={()=>rt?.Quit()}><X/></button>
     </header>
-    <aside className="sidebar">
-      <SessionDirectory ref={directory} library={library} connect={connectProfile} options={login}
-        edit={setEdit} remove={remove} reload={reload} ask={ask} notify={notify}/>
-      <AppUpdate notify={notify}/>
-      <button className="transfer-button" onClick={()=>setDialog('transfers')}><ArrowUpDown/>文件传输{running>0&&<span>{running}</span>}<ChevronRight/></button>
+    <aside className="sidebar" id="sidebar">
+      <div role="tablist" aria-label="侧栏" className="sidebar-tabs" onKeyDown={e=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+        e.preventDefault()
+        const next=e.key==='Home'?'sessions':e.key==='End'?'files':sidebarTab==='sessions'?'files':'sessions'
+        setSidebarTab(next)
+        document.getElementById('tab-'+next)?.focus()
+      }}>
+        <button id="tab-sessions" role="tab" aria-selected={sidebarTab==='sessions'} aria-controls="sessions-panel"
+          tabIndex={sidebarTab==='sessions'?0:-1} onClick={()=>setSidebarTab('sessions')}><SquareTerminal/>会话</button>
+        <button id="tab-files" role="tab" aria-selected={sidebarTab==='files'} aria-controls="files-panel"
+          tabIndex={sidebarTab==='files'?0:-1} onClick={()=>setSidebarTab('files')}><FolderOpen/>文件</button>
+      </div>
+      <div id="sessions-panel" className="sidebar-panel" role="tabpanel" aria-labelledby="tab-sessions" hidden={sidebarTab!=='sessions'}>
+        <SessionDirectory ref={directory} library={library} connect={connectProfile} options={login}
+          edit={setEdit} remove={remove} reload={reload} ask={ask} notify={notify}/>
+      </div>
+      <div id="files-panel" className="sidebar-panel" role="tabpanel" aria-labelledby="tab-files" hidden={sidebarTab!=='files'}>
+        {tabs.map(tab=><RemoteFiles key={tab.id} tab={tab} open={filesOpen&&tab.id===active} fileSearch={fileSearch}
+          ask={ask} notify={notify} jobs={jobs}/>)}
+        {currentTab?.state!=='connected'&&<div className="files-idle">
+          {currentTab&&currentTab.state!=='closed'?<>
+            <LoaderCircle className="spin"/><b>{currentTab.state==='retrying'?'正在重新连接':'正在连接'}</b>
+            <small>{address(currentTab.profile)}</small>
+          </>:<>
+            <FolderOpen/><b>{currentTab?'连接已断开':total?'选择要浏览的连接':'还没有连接服务器'}</b>
+            {tabs.filter(t=>t.state==='connected').map(t=><button className="file-target" key={t.id}
+              title={address(t.profile)} onClick={()=>activate(t.id)}><i className="dot connected"/><span>{t.profile.name||address(t.profile)}</span><ChevronRight/></button>)}
+            {currentTab&&<button className="secondary" onClick={()=>login(currentTab.profile,currentTab.id)}>重新连接</button>}
+            <button className="subtle" onClick={()=>showSidebar('sessions')}>前往会话目录<ChevronRight/></button>
+          </>}
+        </div>}
+      </div>
+      <div className="sidebar-actions">
+        <button className="transfer-button" onClick={()=>setDialog('transfers')}><ArrowUpDown/>文件传输
+          {!!running.length&&<span>{running.length}</span>}
+          {transferring&&<progress aria-label="传输进度" value={transferring.total?transferring.done:undefined} max={transferring.total||1}/>}
+          <ChevronRight/>
+        </button>
+        <AppUpdate notify={notify}/>
+      </div>
       <div className="online"><Activity/><span>{total} 个活动连接</span></div>
     </aside>
     <main className={splitting?'split-panes panes-'+panes.length:''}>
@@ -287,7 +347,8 @@ function App({locked}:{locked:()=>void}){
       {tabs.map(t=><Workspace key={t.id} tab={t} visible={splitting?panes.includes(t.id):active===t.id} focused={active===t.id}
         split={splitting} position={panes.indexOf(t.id)} focus={()=>setActive(t.id)} autoRetry={autoRetry}
         update={update} secrets={secrets.current} ask={ask} notify={notify}
-        size={fontSize} close={()=>closeTab(t.id)} reconnect={()=>login(t.profile,t.id)} showJobs={()=>setDialog('transfers')} jobs={jobs.filter(j=>j.session===(t.wire??t.id))}/>)}
+        size={fontSize} close={()=>closeTab(t.id)} reconnect={()=>login(t.profile,t.id)}
+        filesOpen={filesOpen&&active===t.id} showFiles={()=>{activate(t.id);showSidebar('files')}}/>)}
     </main>
     {edit&&<Editor edit={edit} groups={library.groups} close={()=>setEdit(undefined)} submit={submit}/>}
     {dialog==='security'&&<Security library={library} ask={ask} close={()=>setDialog(undefined)} reload={reload} lock={lock}/>}

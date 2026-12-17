@@ -28,3 +28,35 @@
 .monitor-state span{color:#c7d4df}
 .server-monitor footer button svg{width:15px;height:15px}
 .server-monitor .hint{margin-top:12px}
+.status .monitor-strip{gap:8px;border-radius:6px;padding:4px 8px;margin-left:6px;color:#a6b6c8;font-variant-numeric:tabular-nums}
+.status .monitor-strip:has(.monitor-stat){gap:20px}
+.status .monitor-strip:hover{background:#24303c;color:#ecf3fa}
+.status .monitor-strip span{margin:0}
+.status .monitor-stat{--metric:var(--mint);display:inline-flex;align-items:center;gap:6px}
+.status .monitor-stat:nth-child(2){--metric:#87b9ff}
+.status .monitor-stat:nth-child(3){--metric:#c8a5f9}
+.status .monitor-stat[data-level="warm"]{--metric:#f0bf73}
+.status .monitor-stat[data-level="high"]{--metric:#ff908b}
+.status .monitor-stat svg,.status .monitor-stat b{color:var(--metric)}
+.status .monitor-strip svg{width:14px;height:14px}
+.status .monitor-stat b{font-weight:500;text-align:right;min-width:34px}
+.monitor-stat .compact{display:none}
+.monitor-stat .metric-bar{height:4px;width:40px;background:#35404d;border-radius:5px;overflow:hidden}
+.metric-bar i{display:block;height:100%;background:var(--metric);border-radius:inherit;transition:width .25s ease-out}
+@container (max-width:760px){
+  .monitor-stat .metric-bar{display:none}
+  .status .monitor-strip:has(.monitor-stat){gap:14px;margin-left:0}
+}
+@container (max-width:570px){
+  .monitor-stat .metric-label{display:none}
+  .status .monitor-strip:has(.monitor-stat){gap:10px;padding:3px 4px}
+  .status .monitor-stat{gap:4px}
+}
+@container (max-width:460px){
+  .monitor-stat b:not(.compact){display:none}
+  .status .monitor-stat .compact{display:inline;min-width:22px}
+}
+@container (max-width:340px){
+  .status .monitor-strip:has(.monitor-stat){gap:7px}
+  .status .monitor-stat{gap:3px}
+}
