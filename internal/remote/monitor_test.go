@@ -47,6 +47,61 @@ func TestMonitorParsing(t *testing.T) {
 	}
 }
 
+func TestMonitorNetwork(t *testing.T) {
+	// The two samples are 1.25 seconds apart. Only eth0 and eth1 have
+	// comparable counters. Keep the 64-bit subtraction exact above 2^53.
+	const network = `YQ-NET
+100.00
+lo 1 1
+eth0 100 200
+eth1 9007199254740993 440
+old 30 20
+reset 10 10
+YQ-NET
+101.25
+eth1 9007199254740998 465
+lo 200000 200000
+eth0 220 425
+new 200000 200000
+reset 9 200000
+`
+	m, err := parseMetrics("Banner\n" + strings.ReplaceAll(network+sampleOutput, "\n", "\r\n"))
+	if err != nil || m.Network == nil || m.Network.Upload != 200 || m.Network.Download != 100 {
+		t.Fatalf("网络上下行速率异常 %+v %v", m.Network, err)
+	}
+	raw, err := json.Marshal(m)
+	if err != nil || !strings.Contains(string(raw), `"network":{"upload":200,"download":100}`) {
+		t.Fatalf("未正确传递上下行速率 %s %v", raw, err)
+	}
+}
+
+func TestMonitorOptionalNetwork(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		before, after string
+		want          *NetworkRate
+	}{
+		{"空闲", "1\neth0 20 20", "2\neth0 20 20", &NetworkRate{}},
+		{"无运行时间", "-\neth0 10 10", "-\neth0 20 30", &NetworkRate{Upload: 20, Download: 10}},
+		{"无网卡", "1", "2", nil},
+		{"仅回环", "1\nlo 20 20", "2\nlo 30 40", nil},
+		{"计数重置", "1\neth0 20 20", "2\neth0 30 0", nil},
+		{"无效计数", "1\neth0 20 20", "2\neth0 30 -1", nil},
+		{"时间未推进", "1\neth0 20 20", "1\neth0 30 40", nil},
+		{"无效时间", "1\neth0 20 20", "NaN\neth0 30 40", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseMetrics("YQ-NET\n" + tc.before + "\nYQ-NET\n" + tc.after + "\n" + sampleOutput)
+			if err != nil || got.CPU != 25 || got.Memory.Used != 2<<30 || len(got.Disks) != 2 {
+				t.Fatalf("网络数据影响了其他指标 %+v %v", got, err)
+			}
+			if (got.Network == nil) != (tc.want == nil) || tc.want != nil && *got.Network != *tc.want {
+				t.Fatalf("网络速率 %+v，应为 %+v", got.Network, tc.want)
+			}
+		})
+	}
+}
+
 func TestMonitorRejectsMalformedData(t *testing.T) {
 	for _, bad := range []string{
 		"",

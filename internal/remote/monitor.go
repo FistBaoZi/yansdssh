@@ -20,9 +20,23 @@ import (
 const monitorCommand = `sh -c '
 LC_ALL=C
 export LC_ALL
+net_sample() {
+  read -r stamp rest < /proc/uptime || stamp=-
+  printf "%s\n" "$stamp"
+  count=0
+  while IFS=" :" read -r dev rx packets errors dropped fifo frame compressed multicast tx rest; do
+    case "$rx" in ""|*[!0-9]*) continue ;; esac
+    count=$((count+1))
+    [ "$count" -le 512 ] || return 1
+    printf "%s %s %s\n" "$dev" "$rx" "$tx"
+  done < /proc/net/dev
+}
 read -r first < /proc/stat || exit 1
+before=$(net_sample 2>/dev/null) || before=
 sleep 1 || exit 1
 read -r second < /proc/stat || exit 1
+after=$(net_sample 2>/dev/null) || after=
+printf "YQ-NET\n%s\nYQ-NET\n%s\n" "$before" "$after"
 printf "YQ-CPU\n%s\n%s\nYQ-MEM\n" "$first" "$second"
 cat /proc/meminfo || exit 1
 printf "YQ-DF\n"
@@ -42,11 +56,18 @@ type Disk struct {
 	Usage
 }
 
+// NetworkRate is measured in bytes per second from the server's perspective.
+type NetworkRate struct {
+	Upload   float64 `json:"upload"`
+	Download float64 `json:"download"`
+}
+
 type Metrics struct {
-	Session string  `json:"session"`
-	CPU     float64 `json:"cpu"`
-	Memory  Usage   `json:"memory"`
-	Disks   []Disk  `json:"disks"`
+	Session string       `json:"session"`
+	CPU     float64      `json:"cpu"`
+	Memory  Usage        `json:"memory"`
+	Disks   []Disk       `json:"disks"`
+	Network *NetworkRate `json:"network"`
 }
 
 var (
@@ -137,7 +158,7 @@ func (c *Client) sampleMetrics(ctx context.Context, cancel context.CancelCauseFu
 
 func parseMetrics(output string) (Metrics, error) {
 	output = strings.ReplaceAll(output, "\r\n", "\n")
-	_, raw, ok := strings.Cut(output, "YQ-CPU\n")
+	prefix, raw, ok := strings.Cut(output, "YQ-CPU\n")
 	if !ok {
 		return Metrics{}, errMetricsUnsupported
 	}
@@ -158,7 +179,58 @@ func parseMetrics(output string) (Metrics, error) {
 	if !valid || !good {
 		return Metrics{}, errMetricsUnsupported
 	}
-	return Metrics{CPU: usage, Memory: memory, Disks: diskUsage(disk)}, nil
+	return Metrics{CPU: usage, Memory: memory, Disks: diskUsage(disk), Network: networkRate(prefix)}, nil
+}
+
+func networkRate(prefix string) *NetworkRate {
+	_, samples, _ := strings.Cut(prefix, "YQ-NET\n")
+	left, right, ok := strings.Cut(samples, "YQ-NET\n")
+	if !ok {
+		return nil
+	}
+	start, first, _ := strings.Cut(left, "\n")
+	end, second, _ := strings.Cut(right, "\n")
+	// Fall back to the fixed sleep only if uptime is inaccessible.
+	seconds := 1.0
+	if start != "-" || end != "-" {
+		a, e1 := strconv.ParseFloat(start, 64)
+		b, e2 := strconv.ParseFloat(end, 64)
+		seconds = b - a
+		if e1 != nil || e2 != nil || a < 0 || !(seconds >= 0.01 && seconds <= 8) {
+			return nil
+		}
+	}
+	type counters struct{ rx, tx uint64 }
+	before := make(map[string]counters)
+	var rate *NetworkRate
+	for i, sample := range []string{first, second} {
+		for line := range strings.SplitSeq(sample, "\n") {
+			f := strings.Fields(line)
+			if len(f) != 3 || f[0] == "lo" {
+				continue
+			}
+			rx, e1 := strconv.ParseUint(f[1], 10, 64)
+			tx, e2 := strconv.ParseUint(f[2], 10, 64)
+			if e1 != nil || e2 != nil {
+				continue
+			}
+			if i == 0 {
+				before[f[0]] = counters{rx, tx}
+				continue
+			}
+			prev, found := before[f[0]]
+			if !found || rx < prev.rx || tx < prev.tx {
+				continue
+			}
+			delete(before, f[0])
+			if rate == nil {
+				rate = &NetworkRate{}
+			}
+			rate.Upload += float64(tx-prev.tx) / seconds
+			rate.Download += float64(rx-prev.rx) / seconds
+		}
+	}
+	return rate
 }
 
 func cpuUsage(input string) (float64, bool) {

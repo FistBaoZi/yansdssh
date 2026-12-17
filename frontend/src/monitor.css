@@ -43,20 +43,51 @@
 .monitor-stat .compact{display:none}
 .monitor-stat .metric-bar{height:4px;width:40px;background:#35404d;border-radius:5px;overflow:hidden}
 .metric-bar i{display:block;height:100%;background:var(--metric);border-radius:inherit;transition:width .25s ease-out}
-@container (max-width:760px){
-  .monitor-stat .metric-bar{display:none}
+.network-rates,.network-rates>span{display:inline-flex;align-items:center}
+.network-rates{gap:18px}
+.network-rates>span{gap:4px}
+.network-rates .net-up{--rate-color:#f1bc75}
+.network-rates .net-down{--rate-color:#63d9d1}
+.network-rates svg,.network-rates b{color:var(--rate-color)}
+.network-rates svg{stroke-width:2.4}
+.network-rates b{font-weight:500;text-align:right}
+.monitor-strip .network-rates{border-left:1px solid #34414e;padding-left:16px}
+.monitor-strip .network-rates b{min-width:67px}
+.monitor-scroll .network-rates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0 20px}
+.monitor-scroll .network-rates>span{gap:7px;color:#b9c9db;font-size:13px}
+.monitor-scroll .network-rates b{font-size:16px;margin-left:4px}
+.monitor-scroll p.hint:has(+.monitor-storage){margin-bottom:18px}
+@container (max-width:965px){
+  .monitor-strip .network-rates>span>span{display:none}
+  .monitor-strip .network-rates{gap:12px;padding-left:12px}
   .status .monitor-strip:has(.monitor-stat){gap:14px;margin-left:0}
 }
-@container (max-width:570px){
+@container (max-width:870px){
+  .monitor-stat .metric-bar{display:none}
+}
+@container (max-width:720px){
+  .status .terminal-grid{display:none}
+  .status .terminal-encoding{margin-left:auto}
+}
+@container (max-width:650px){
+  .status .terminal-encoding{display:none}
+}
+@container (max-width:620px){
   .monitor-stat .metric-label{display:none}
   .status .monitor-strip:has(.monitor-stat){gap:10px;padding:3px 4px}
   .status .monitor-stat{gap:4px}
+  .monitor-strip .network-rates{gap:8px;padding-left:8px}
 }
-@container (max-width:460px){
+@container (max-width:510px){
   .monitor-stat b:not(.compact){display:none}
   .status .monitor-stat .compact{display:inline;min-width:22px}
 }
-@container (max-width:340px){
+@container (max-width:455px){
+  .monitor-strip .network-rates{flex-direction:column;align-items:flex-start;gap:1px;line-height:1.25}
+}
+@container (max-width:370px){
+  .status .connection-status:has(svg){font-size:0;gap:0}
   .status .monitor-strip:has(.monitor-stat){gap:7px}
   .status .monitor-stat{gap:3px}
+  .monitor-strip .network-rates b{min-width:60px}
 }

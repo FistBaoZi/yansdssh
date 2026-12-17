@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, CircleAlert, Cpu, HardDrive, LoaderCircle, MemoryStick, RefreshCw } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, CircleAlert, Cpu, HardDrive, LoaderCircle, MemoryStick, RefreshCw, Network } from 'lucide-react'
 import { api, bytes, errorText } from './api'
 import { Dialog } from './Dialogs'
 import './monitor.css'
 
 type Usage={used:number;total:number}
-type Sample={session:string;cpu:number;memory:Usage;disks:(Usage&{mount:string})[]}
+type Rates={upload:number;download:number}
+type Sample={session:string;cpu:number;memory:Usage;disks:(Usage&{mount:string})[];network?:Rates|null}
 type Reading={id:string;sample?:Sample;time?:string;error?:string}
 const metricsAPI=api as typeof api & {ServerMetrics:(id:string)=>Promise<Sample>}
 const percent=(u:Usage)=>100*u.used/u.total
@@ -91,6 +92,17 @@ function Metric({icon:Icon,label,value}:{icon:typeof Cpu;label:string;value?:num
   </span>
 }
 
+function rate(value?:number){
+  return value==null?'—':bytes(Math.round(value))+'/s'
+}
+
+function NetworkRates({network}:{network:Sample['network']}){
+  return <span className="network-rates">
+    <span className="net-up"><ArrowUp aria-hidden="true"/><span>上行</span><b>{rate(network?.upload)}</b></span>
+    <span className="net-down"><ArrowDown aria-hidden="true"/><span>下行</span><b>{rate(network?.download)}</b></span>
+  </span>
+}
+
 export function MonitorSummary({monitor}:MonitorProps){
   const {sample,error}=monitor
   const disk=sample?.disks.find(d=>d.mount==='/')??sample?.disks[0]
@@ -98,6 +110,7 @@ export function MonitorSummary({monitor}:MonitorProps){
     'CPU '+sample.cpu.toFixed(1)+'%',
     '内存 '+percent(sample.memory).toFixed(1)+'%（'+capacity(sample.memory)+'）',
     disk?'磁盘 '+disk.mount+'　'+percent(disk).toFixed(1)+'%（'+capacity(disk)+'）':'未获取到磁盘信息',
+    sample.network?'上行 '+rate(sample.network.upload)+'　下行 '+rate(sample.network.download):'网络速率不可用',
   ].join('　·　'):'正在采样')
   return <button type="button" className="monitor-strip" title={details+'\n点击查看服务器监控'} aria-label={'服务器监控，'+details}
     aria-haspopup="dialog" onClick={()=>monitor.setOpen(true)}>
@@ -105,6 +118,7 @@ export function MonitorSummary({monitor}:MonitorProps){
       <Metric icon={Cpu} label="CPU" value={sample.cpu}/>
       <Metric icon={MemoryStick} label="内存" value={percent(sample.memory)}/>
       <Metric icon={HardDrive} label="磁盘" value={disk?percent(disk):undefined}/>
+      <NetworkRates network={sample.network}/>
     </>:<><LoaderCircle className="spin"/>正在采样</>}
   </button>
 }
@@ -139,6 +153,9 @@ function ServerMonitor({monitor}:MonitorProps){
             <small>{capacity(sample.memory)}</small>
           </div>
         </div>
+        <h3 className="monitor-storage"><Network/>网络速率<small>非回环网卡合计 · 约 1 秒平均</small></h3>
+        {sample.network?<NetworkRates network={sample.network}/>:
+          <p className="hint">网络速率不可用，请检查服务器的网卡和 /proc/net/dev 读取权限。</p>}
         <h3 className="monitor-storage"><HardDrive/>磁盘空间<small>已用 / 总量</small></h3>
         {sample.disks.map(d=><div key={d.mount} className="monitor-disk">
           <div><code title={d.mount}>{d.mount}</code><small>{capacity(d)}</small><b>{percent(d).toFixed(1)}%</b></div>
