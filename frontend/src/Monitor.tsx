@@ -137,14 +137,14 @@ function ServerMonitor({monitor}:MonitorProps){
   const [suspects,setSuspects]=useState(false)
   const boot=useHistory(page==='boot',monitor.id,api.BootHistory)
   const login=useHistory(page==='login',monitor.id,api.LoginHistory)
-  const showFirewall=page==='ufw'||(page==='login'&&suspects)
+  const showFirewall=page==='ufw'||page==='login'
   const firewall=useFirewall(showFirewall,monitor.id)
   const report=page==='live'?monitor:page==='boot'?boot:page==='login'?login:firewall
   const {time,error}=report
   const loading=report.loading||(showFirewall&&firewall.loading)
   function refresh(){
     void report.refresh()
-    if(page==='login'&&suspects)void firewall.refresh()
+    if(page==='login')void firewall.refresh()
   }
   const {sample}=monitor
   const close=()=>{if(!firewall.writing)monitor.setOpen(false)}

@@ -48,19 +48,33 @@ func (s *store) blockedIPs() ([]BlockedIP, error) {
 }
 
 func (s *store) rememberBlockedIP(source, origin string) error {
+	return s.rememberBlockedIPs([]string{source}, origin)
+}
+
+// Commit the whole verified batch in one encrypted vault update.
+func (s *store) rememberBlockedIPs(sources []string, origin string) error {
 	return s.update(func(d *vaultData) error {
-		ip, err := remote.BlockIPSource(strings.TrimSpace(source))
-		if err != nil {
-			return err
-		}
 		if !validSingleLine(origin) {
 			return errors.New("无效的封禁来源")
 		}
-		d.BlockedIPs = slices.DeleteFunc(d.BlockedIPs, func(b BlockedIP) bool { return b.Source == ip })
-		if len(d.BlockedIPs) >= maxBlockedIPs {
+		stamp := blockedIPTime()
+		updates := make([]BlockedIP, 0, len(sources))
+		seen := make(map[string]bool, len(sources))
+		for _, source := range sources {
+			ip, err := remote.BlockIPSource(strings.TrimSpace(source))
+			if err != nil {
+				return err
+			}
+			if !seen[ip] {
+				updates = append(updates, BlockedIP{ip, origin, stamp})
+				seen[ip] = true
+			}
+		}
+		previous := slices.DeleteFunc(d.BlockedIPs, func(b BlockedIP) bool { return seen[b.Source] })
+		if len(previous)+len(updates) > maxBlockedIPs {
 			return errBlockedIPLimit
 		}
-		d.BlockedIPs = slices.Insert(d.BlockedIPs, 0, BlockedIP{ip, origin, blockedIPTime()})
+		d.BlockedIPs = append(updates, previous...)
 		return nil
 	})
 }

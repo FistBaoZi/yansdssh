@@ -41,6 +41,8 @@ type FirewallState struct {
 	ProtectedIPs []string       `json:"protectedIPs"`
 	Rules        []FirewallRule `json:"rules"`
 	Lines        []string       `json:"lines"`
+	// Only populated by a write, after checking the resulting UFW rules.
+	NewlyBlocked []string `json:"-"`
 }
 
 // The only variable data is a list of canonical single addresses on stdin.
@@ -342,6 +344,8 @@ func changeFirewall(ctx context.Context, host firewallConnection, sources []stri
 	for _, ip := range todo {
 		if r := rules[ip]; !r.Managed || r.Shadowed {
 			failed = append(failed, ip)
+		} else {
+			after.NewlyBlocked = append(after.NewlyBlocked, ip)
 		}
 	}
 	if len(failed) == len(todo) {

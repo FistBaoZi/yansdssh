@@ -82,7 +82,10 @@ func (f *testUFW) firewallExec(_ context.Context, input string) (string, error) 
 func TestUFWRecheck(t *testing.T) {
 	after := strings.Replace(statusFixture, "status To", "status Anywhere DENY 192.0.2.1 # yansdssh-block\nstatus To", 1)
 	f := &testUFW{snapshots: []string{statusFixture, after, after, statusFixture, statusFixture, statusFixture}}
-	_, msg, err := changeFirewall(t.Context(), f, []string{"192.0.2.10", "192.0.2.1", "192.0.2.8", "2001:db8::1"}, true)
+	state, msg, err := changeFirewall(t.Context(), f, []string{"192.0.2.10", "192.0.2.1", "192.0.2.8", "2001:db8::1"}, true)
+	if !slices.Equal(state.NewlyBlocked, []string{"192.0.2.1"}) {
+		t.Fatalf("only newly verified rules should be saved locally: %v", state.NewlyBlocked)
+	}
 	if err != nil || !strings.Contains(msg, "未确认") || !strings.Contains(msg, "2001:db8::1") || f.sent[0] != "block\n192.0.2.1\n2001:db8::1\n" {
 		t.Fatal(msg, err, f.sent)
 	}

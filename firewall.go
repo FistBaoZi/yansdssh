@@ -2,7 +2,7 @@ package main
 
 import (
 	"errors"
-	"slices"
+	"fmt"
 	"strings"
 
 	"github.com/FistBaoZi/yansdssh/internal/remote"
@@ -34,16 +34,61 @@ func (a *App) FirewallStatus(id string) (FirewallReport, error) {
 	return FirewallReport{FirewallState: state, Local: local, Session: s.label}, nil
 }
 
+type blockOperation int
+
+const (
+	blockSingle blockOperation = iota
+	unblockSingle
+	syncLocal
+	blockSuspects
+)
+
 func (a *App) SetIPBlocked(id, source string, blocked bool) (FirewallReport, error) {
 	ip, err := remote.BlockIPSource(strings.TrimSpace(source))
 	if err != nil {
 		return FirewallReport{}, err
 	}
-	return a.applyBlocks(id, []string{ip}, blocked, false)
+	op := blockSingle
+	if !blocked {
+		op = unblockSingle
+	}
+	return a.applyBlocks(id, []string{ip}, op)
 }
 
 func (a *App) SyncBlockedIPs(id string, sources []string) (FirewallReport, error) {
-	return a.applyBlocks(id, sources, true, true)
+	return a.applyBlocks(id, sources, syncLocal)
+}
+
+func (a *App) BlockSuspects(id string, sources []string) (FirewallReport, error) {
+	if len(sources) == 0 || len(sources) > 200 {
+		return FirewallReport{}, errors.New("请刷新疑似暴力破解列表后重试")
+	}
+	return a.applyBlocks(id, sources, blockSuspects)
+}
+
+// Intersect the displayed selection with a fresh reading from this session.
+// New log rows must never add targets to an operation already in progress.
+func suspectSources(sources []string, current []remote.BruteForceSource) ([]string, int, error) {
+	allowed := make(map[string]bool, len(current))
+	for _, row := range current {
+		allowed[row.Source] = true
+	}
+	seen := make(map[string]bool, len(sources))
+	var selected []string
+	for _, source := range sources {
+		ip, err := remote.BlockIPSource(source)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !seen[ip] && allowed[ip] {
+			selected = append(selected, ip)
+		}
+		seen[ip] = true
+	}
+	if len(selected) == 0 {
+		return nil, 0, errors.New("所选 IP 已不在当前疑似暴力破解列表中，请刷新后重试")
+	}
+	return selected, len(seen) - len(selected), nil
 }
 
 // Restrict a sync to the entries that the user reviewed and that are still
@@ -67,7 +112,7 @@ func syncSources(sources []string, local []BlockedIP) ([]string, error) {
 	return out, nil
 }
 
-func (a *App) applyBlocks(id string, sources []string, block, syncLocal bool) (FirewallReport, error) {
+func (a *App) applyBlocks(id string, sources []string, op blockOperation) (FirewallReport, error) {
 	if !a.firewallMu.TryLock() {
 		return FirewallReport{}, errors.New("另一项 UFW 操作正在进行，请稍后重试")
 	}
@@ -80,13 +125,22 @@ func (a *App) applyBlocks(id string, sources []string, block, syncLocal bool) (F
 	if err != nil {
 		return FirewallReport{}, err
 	}
-	if syncLocal {
+	skipped := 0
+	switch op {
+	case syncLocal:
 		sources, err = syncSources(sources, local)
+	case blockSuspects:
+		var history remote.LoginHistory
+		history, err = s.client.LoginHistory(s.ctx)
 		if err != nil {
 			return FirewallReport{}, err
 		}
+		sources, skipped, err = suspectSources(sources, history.Suspects)
 	}
-	state, message, err := s.client.ChangeFirewall(s.ctx, sources, block)
+	if err != nil {
+		return FirewallReport{}, err
+	}
+	state, message, err := s.client.ChangeFirewall(s.ctx, sources, op != unblockSingle)
 	if err != nil {
 		return FirewallReport{}, err
 	}
@@ -95,8 +149,11 @@ func (a *App) applyBlocks(id string, sources []string, block, syncLocal bool) (F
 	if a.sessions[id] != s || s.ctx.Err() != nil || a.loginEpoch != s.loginEpoch {
 		return FirewallReport{}, errOffline
 	}
-	if !syncLocal && block && slices.ContainsFunc(state.Rules, func(r remote.FirewallRule) bool { return r.Source == sources[0] && r.Managed && !r.Shadowed }) {
-		if saveErr := a.store.rememberBlockedIP(sources[0], s.label); saveErr != nil {
+	if skipped > 0 {
+		message += fmt.Sprintf("另有 %d 个 IP 已不在最新疑似列表中，已跳过。", skipped)
+	}
+	if op != syncLocal && len(state.NewlyBlocked) > 0 {
+		if saveErr := a.store.rememberBlockedIPs(state.NewlyBlocked, s.label); saveErr != nil {
 			message += "服务器已封禁，但写入本机封禁库失败。" + saveErr.Error()
 		}
 	}

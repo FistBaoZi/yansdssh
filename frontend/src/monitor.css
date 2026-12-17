@@ -51,6 +51,11 @@
 .login-table td[data-result=accepted]{color:var(--mint)}
 .login-table td[data-result=failed]{color:var(--danger)}
 .login-table td[data-result=invalid]{color:#eec690}
+.login-table.attempts :is(th,td){padding:6px 8px}
+.login-table.attempts th:first-child{width:166px}
+.login-table.attempts th:nth-child(3){width:158px}
+.login-table.attempts th:nth-child(5){width:76px}
+.login-table.attempts th:last-child{width:92px}
 .login-table.suspects th:first-child{width:23%}
 .login-table.suspects th:nth-child(2){width:139px}
 .login-table.suspects th:nth-child(3){width:17%}
@@ -72,6 +77,7 @@
 .ufw-origin small{margin-left:auto}
 .ufw-actions,.ufw-info,.ufw-pages,.ufw-scope{display:flex;gap:8px;align-items:center;font-size:13px;overflow-wrap:anywhere}
 .ufw-scope{font-size:12px}
+.ufw-scope .block-ip{margin-left:auto}
 .ufw-info{user-select:text}
 .ufw-actions button{height:32px;padding-inline:12px;font-size:13px}
 .ufw-actions button:last-child{margin-left:auto}

@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Ban, ChevronRight, ListRestart, Loade
 import { api, errorText, monitorClock, type FirewallReport, type LoginHistory, type Prompt } from './api'
 import { Dialog } from './Dialogs'
 
-const scope='UFW 将持续拒绝该来源 IP 对当前服务器所有端口、所有协议的入站访问，直到解除封禁。'
+const scope='UFW 将拒绝所选 IP 对当前服务器所有端口、所有协议的入站访问，直到解除封禁。'
 
 // The two views use one snapshot and one operation slot per open connection.
 // Don't let a delayed read overwrite a write or allow a retry on uncertain state.
@@ -46,27 +46,45 @@ export function useFirewall(active:boolean,id:string){
     if(ip===data?.serverIP)return '服务器自身'
     return protectedIPs.has(ip)?'受保护':''
   }
-  const writable=!!(data?.active&&data.clientIP&&data.serverIP)&&!busy
+  function blockCandidate(source:string){
+    return !!source&&!ruleByIP.has(source)&&!protectedReason(source)
+  }
+  const writable=!!(data?.active&&data.clientIP&&data.serverIP)&&!busy&&!error&&!prompt
   function confirm(title:string,detail:string,code:string,action:string,run:()=>void){
     setPrompt({kind:'danger',id:'firewall',title,detail,code,action,answer:ok=>{
       setPrompt(undefined)
       if(ok)run()
     }})
   }
-  function apply(source:string,blocked:boolean){
-    if(!writable||!source||blocked&&protectedReason(source))return
-    const verb=blocked?'拉黑':'解除封禁'
-    void operate(verb+' '+source,async()=>{
-      const result=await api.SetIPBlocked(id,source,blocked)
+  function change(name:string,request:()=>Promise<FirewallReport>,fallback:string){
+    if(!writable)return
+    void operate(name,async()=>{
+      const result=await request()
       setData(result)
-      setMessage(result.message||('已'+verb+' '+source))
+      setMessage(result.message||fallback)
     })
+  }
+  function apply(source:string,blocked:boolean){
+    if(!source||blocked&&!blockCandidate(source))return
+    const name=(blocked?'拉黑 ':'解除封禁 ')+source
+    change(name,()=>api.SetIPBlocked(id,source,blocked),'已'+name)
   }
   function block(source:string,successes:number){
     if(successes){
       confirm('该 IP 有成功登录记录', '近期有 '+successes+' 次成功登录，可能是多人共用的出口。'+scope,
         data?.session+'\n'+source,'仍要拉黑',()=>apply(source,true))
     }else apply(source,true)
+  }
+  function blockSuspects(candidates:Map<string,number>){
+    if(!writable||!candidates.size)return
+    const sources=[...candidates.keys()]
+    const risky=sources.filter(ip=>candidates.get(ip))
+    const run=()=>change('拉黑 '+sources.length+' 个 IP',()=>api.BlockSuspects(id,sources),'批量拉黑完成，请核对服务器规则。')
+    if(!risky.length)return run()
+    confirm('有 '+risky.length+' 个 IP 曾成功登录',
+      '即将拉黑 '+sources.length+' 个 IP，其中有成功登录记录的来源可能是多人共用的出口。'+scope,
+      data?.session+'\n'+sources.map(ip=>ip+(candidates.get(ip)?'  （有成功登录记录）':'')).join('\n'),
+      '仍要拉黑',run)
   }
   function unblock(source:string){
     confirm('解除当前服务器上的封禁？','只移除本工具在当前服务器上添加的规则。本机封禁库中的记录会保留，下次同步可能重新封禁。',
@@ -79,11 +97,7 @@ export function useFirewall(active:boolean,id:string){
     confirm('同步 '+sources.length+' 个 IP 到当前服务器？',
       '同步范围包含搜索结果外的待同步 IP。将拒绝下列来源访问当前服务器的全部入站端口和协议，保留已有规则。'+warning,
       data?.session+'\n'+sources.map(ip=>ip+(accepted.has(ip)?'  （有成功登录记录）':'')).join('\n'),
-      '确认同步',()=>void operate('同步封禁',async()=>{
-        const result=await api.SyncBlockedIPs(id,sources)
-        setData(result)
-        setMessage(result.message||'同步完成，请核对服务器规则。')
-      }))
+      '确认同步',()=>change('同步封禁',()=>api.SyncBlockedIPs(id,sources),'同步完成，请核对服务器规则。'))
   }
   function forget(source:string){
     confirm('移除本机记录？','只从本机封禁库移除该 IP，所有服务器上的规则保持不变。',source,'移除记录',
@@ -105,7 +119,7 @@ export function useFirewall(active:boolean,id:string){
   },false)
   const loading=busy==='读取 UFW'
   return {data,local,rules,ruleByIP,protectedReason,error,message,busy,time,loading,writing:!!busy&&!loading,writable,prompt,
-    refresh,block,unblock,sync,forget,importIPs,exportIPs}
+    refresh,blockCandidate,block,blockSuspects,unblock,sync,forget,importIPs,exportIPs}
 }
 
 export type Firewall=ReturnType<typeof useFirewall>
@@ -127,14 +141,38 @@ function RuleState({source,firewall:f}:{source:string;firewall:Firewall}){
   return <>{f.protectedReason(source)||'待同步'}</>
 }
 
+export function LoginBlock({source,successes,firewall:f,stale}:{
+  source:string;successes:number;firewall:Firewall;stale:boolean
+}){
+  if(!source)return <>—</>
+  if(!f.blockCandidate(source))return <RuleState source={source} firewall={f}/>
+  return <button className="block-ip" aria-label={'拉黑 '+source} title={scope} disabled={!f.writable||stale}
+    onClick={()=>f.block(source,successes)}><Ban/>拉黑</button>
+}
+
+export function LoginActions({rows,firewall:f,stale,filtered}:{
+  rows?:LoginHistory['suspects'];firewall:Firewall;stale:boolean;filtered:boolean
+}){
+  const candidates=new Map<string,number>()
+  for(const {source,successes} of rows??[]){
+    if(f.blockCandidate(source))candidates.set(source,Math.max(successes,candidates.get(source)??0))
+  }
+  return <>
+    <div className="ufw-scope">
+      <ShieldAlert/><span>拉黑将封禁所选 IP 的所有入站端口和协议，直至手动解封，并记入本机封禁库。{rows&&filtered&&'一键拉黑仅处理搜索结果。'}</span>
+      {rows&&<button className="block-ip" disabled={!f.writable||stale||!candidates.size}
+        title="跳过已封禁和受保护的 IP" onClick={()=>f.blockSuspects(candidates)}>
+        <Ban/>一键拉黑{f.writable&&!stale?' ('+candidates.size+')':''}
+      </button>}
+    </div>
+    <Feedback firewall={f}/>
+  </>
+}
+
 export function SuspectList({rows,firewall:f,stale,filtered}:{
   rows:LoginHistory['suspects'];firewall:Firewall;stale:boolean;filtered:boolean
 }){
-  return <>
-    <small>最近 200 条记录中，同一 IP 在任意 10 分钟内至少失败 5 次（含无效账号）即标记。仅手动拉黑。</small>
-    <p className="ufw-scope"><ShieldAlert/>拉黑将封禁该 IP 的全部入站端口和协议，直到手动解除，并记入本机封禁库。</p>
-    <Feedback firewall={f}/>
-    <div className="report-scroll">
+  return <div className="report-scroll">
       {rows.length?<table className="login-table suspects" aria-label="疑似暴力破解来源">
         <thead><tr><th>来源 IP</th><th>失败 / 10 分钟峰值</th><th>尝试账号</th><th>最近失败（北京时间）</th><th>UFW 操作</th></tr></thead>
         <tbody>{rows.map(row=>{
@@ -144,14 +182,11 @@ export function SuspectList({rows,firewall:f,stale,filtered}:{
             <td dir="ltr">{source}{successes>0&&<small className="ufw-warn">曾成功登录 {successes} 次</small>}</td>
             <td><b>{row.failures}</b> / {row.peak}</td>
             <td><bdi title={users}>{users}</bdi></td><td dir="ltr">{row.lastTime}</td>
-            <td>{f.ruleByIP.has(source)||f.protectedReason(source)?<RuleState source={source} firewall={f}/>:
-              <button className="block-ip" aria-label={'拉黑 '+source} title={scope} disabled={!f.writable||stale}
-                onClick={()=>f.block(source,successes)}><Ban/>拉黑</button>}</td>
+            <td><LoginBlock source={source} successes={successes} firewall={f} stale={stale}/></td>
           </tr>
         })}</tbody>
       </table>:<p className="empty-note" role="status">{filtered?'没有符合筛选条件的来源。':'近期记录中没有达到标记条件的来源。'}</p>}
     </div>
-  </>
 }
 
 function AddIP({firewall:f,accepted,close}:{firewall:Firewall;accepted:Set<string>;close:()=>void}){
@@ -190,7 +225,7 @@ export function FirewallPanel({firewall:f,attempts}:{firewall:Firewall;attempts:
   if(!data)return <Feedback firewall={f}/>
   const search=query.trim().toLowerCase()
   const accepted=new Set(attempts.filter(a=>a.result==='accepted').map(a=>a.source))
-  const missing=f.local.map(r=>r.source).filter(ip=>!f.ruleByIP.has(ip)&&!f.protectedReason(ip))
+  const missing=f.local.map(r=>r.source).filter(f.blockCandidate)
   const saved=new Set(f.local.map(r=>r.source))
   const matches=(server?f.rules:f.local).filter(r=>r.source.includes(search))
   const pages=Math.ceil(matches.length/pageSize)

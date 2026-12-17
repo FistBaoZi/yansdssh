@@ -68,6 +68,7 @@ interface API {
   LoginHistory(id:string):Promise<LoginHistory>
   FirewallStatus(id:string):Promise<FirewallReport>
   SetIPBlocked(id:string,source:string,blocked:boolean):Promise<FirewallReport>
+  BlockSuspects(id:string,sources:string[]):Promise<FirewallReport>
   SyncBlockedIPs(id:string,sources:string[]):Promise<FirewallReport>
   ImportBlockedIPs():Promise<BlockedIP[]|null>
   ExportBlockedIPs():Promise<string>
