@@ -18,12 +18,8 @@ func TestParseLoginAttempts(t *testing.T) {
 2026-12-16T21:01:09+0800 sshd-session[15]: Failed keyboard-interactive/pam for dev from 2001:db8::2 port 5014 ssh2
 2026-12-16T21:01:10+0800 sshd-session[15]: Disconnected from authenticating user dev 2001:db8::2 port 5014 [preauth]`
 	want := []LoginAttempt{
-		{"2026-12-16T21:01:09+0800", "dev", "2001:db8::2", "keyboard-interactive/pam", "failed"},
-		{"2026-12-16T21:01:07+0800", "nobody here", "192.0.2.3", "password", "invalid"},
-		{"2026-12-16T21:01:04+0800", "nobody here", "192.0.2.3", "password", "invalid"},
-		{"2026-12-16T21:01:03+0800", "alice", "2001:db8::1", "publickey", "accepted"},
-		{"2026-12-16T21:01:01.123456+08:00", "alice", "2001:db8::1", "publickey", "failed"},
-		{"Dec  6 10:12:01", "dev", "192.0.2.123", "password", "accepted"},
+		{"2026-12-16T21:01:03+0800", "alice", "2001:db8::1", "publickey"},
+		{"Dec  6 10:12:01", "dev", "192.0.2.123", "password"},
 	}
 	for _, limit := range []int{-1, 0, 1, 3, 20} {
 		got := ParseLoginAttempts(strings.ReplaceAll(log, "\n", "\r\n"), limit)
@@ -37,21 +33,14 @@ func TestParseLoginAttempts(t *testing.T) {
 	}
 }
 
-func TestParseStandaloneLoginFailures(t *testing.T) {
+func TestParseLoginAttemptsIgnoresFailures(t *testing.T) {
 	const log = `2026-12-16T12:00:00Z sshd[11]: Invalid user test from 192.0.2.1 port 4343
 2026-12-16T12:00:01Z sshd[22]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.0.2.1  user=ops
 2026-12-16T12:00:02Z sshd[23]: error: PAM: Authentication failure for illegal user bot from 2001:db8::1
 2026-12-16T12:00:03Z sshd[24]: PAM: Authentication error for ops from 192.0.2.2
 2026-12-16T12:00:04Z sshd[25]: pam_unix(sshd:auth): authentication failure; rhost=192.0.2.3`
-	want := []LoginAttempt{
-		{"2026-12-16T12:00:04Z", "", "192.0.2.3", "pam", "failed"},
-		{"2026-12-16T12:00:03Z", "ops", "192.0.2.2", "pam", "failed"},
-		{"2026-12-16T12:00:02Z", "bot", "2001:db8::1", "pam", "invalid"},
-		{"2026-12-16T12:00:01Z", "ops", "192.0.2.1", "pam", "failed"},
-		{"2026-12-16T12:00:00Z", "test", "192.0.2.1", "", "invalid"},
-	}
-	if got := ParseLoginAttempts(log, 10); !slices.Equal(got, want) {
-		t.Errorf("got %+v", got)
+	if got := ParseLoginAttempts(log, 10); len(got) != 0 {
+		t.Errorf("unexpected failed attempts %+v", got)
 	}
 }
 

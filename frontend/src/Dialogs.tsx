@@ -16,7 +16,7 @@ export function Dialog({title,icon,children,close,kind=''}:{title:string;icon:Re
   </dialog>
 }
 
-export type Edit={mode:'new'|'login'|'edit';profile:Profile;replace?:string;splitWith?:string}
+export type Edit={mode:'new'|'login'|'recent'|'edit';profile:Profile;replace?:string;splitWith?:string}
 export function Editor({edit,groups,close,submit}:{
   edit:Edit;groups:Group[];close:()=>void;submit:(profile:Profile,save:boolean,secret?:ConnectionAuth)=>Promise<void>
 }){
@@ -25,7 +25,7 @@ export function Editor({edit,groups,close,submit}:{
   const [isKey,setKey]=useState(!!p.keyPath)
   const [secret,setSecret]=useState('')
   const [show,setShow]=useState(false)
-  const [save,setSave]=useState(mode!=='login')
+  const [save,setSave]=useState(mode!=='login'&&mode!=='recent')
   const [remember,setRemember]=useState(true)
   const [manual,setManual]=useState(false)
   const sameTarget=!!p.id&&p.host===edit.profile.host&&p.port===edit.profile.port&&p.username===edit.profile.username&&
@@ -45,8 +45,9 @@ export function Editor({edit,groups,close,submit}:{
   }
   const isEdit=mode==='edit'
   const saved=!!p.id
-  const title=mode==='new'?'新建会话':isEdit?'编辑会话':edit.replace?'重新连接':'连接主机'
-  const login=mode==='login'
+  const recent=mode==='recent'
+  const title=mode==='new'?'新建会话':isEdit?'编辑会话':recent?'连接最近主机':edit.replace?'重新连接':'连接主机'
+  const login=mode==='login'||recent
   async function onSubmit(e:FormEvent,onlySave=false){
     e.preventDefault()
     const connect=!isEdit&&!onlySave
@@ -61,18 +62,19 @@ export function Editor({edit,groups,close,submit}:{
   return <Dialog title={title} icon={<Server/>} close={close} kind="editor">
     <form onSubmit={e=>onSubmit(e)} noValidate autoComplete="off">
       <div className="form-body">
-        {(!login||save)&&<div className={groups.length?'profile-identity':''}>
+        {recent&&<p className="hint">{p.name&&p.name!==address(p)?p.name+' · ':''}{address(p)}</p>}
+        {!recent&&(!login||save)&&<div className={groups.length?'profile-identity':''}>
           <label>会话名称<input data-initial={!login?'':undefined} value={p.name} maxLength={80} onChange={e=>change({name:e.target.value})} placeholder="选填，默认使用主机地址"/></label>
           {groups.length>0&&<label>所属分组<select value={p.groupId||''} onChange={e=>change({groupId:e.target.value})}>
             <option value="">未分组</option>
             {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
           </select></label>}
         </div>}
-        <div className="form-row">
+        {!recent&&<div className="form-row">
           <label>主机地址<input placeholder="主机名或 IP 地址" value={p.host} onChange={e=>change({host:e.target.value})} spellCheck={false}/></label>
           <label>端口<input type="number" min="1" max="65535" value={p.port||''} onChange={e=>change({port:Number(e.target.value)})}/></label>
-        </div>
-        <label>用户名<input value={p.username} onChange={e=>change({username:e.target.value})} placeholder="登录用户名" spellCheck={false}/></label>
+        </div>}
+        {!recent&&<label>用户名<input value={p.username} onChange={e=>change({username:e.target.value})} placeholder="登录用户名" spellCheck={false}/></label>}
         <div className="field"><span>认证方式</span>
           <div className="segment">
             <button type="button" aria-pressed={!isKey} onClick={()=>auth(false)}><LockKeyhole/>密码</button>

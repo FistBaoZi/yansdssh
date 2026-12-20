@@ -41,7 +41,7 @@ journalctl() {
 `
 	dir := t.TempDir()
 	for name, content := range map[string]string{
-		"auth.log":    "Dec 16 15:00:00 host sshd[3]: Failed password for demo from 192.0.2.3 port 2300 ssh2\n",
+		"auth.log":    "Dec 16 15:00:00 host sshd[3]: Accepted publickey for demo from 192.0.2.3 port 2300 ssh2\n",
 		"updates.log": "2026-12-16 14:20:01,456 INFO reboot requested\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
@@ -78,7 +78,7 @@ journalctl() {
 	}
 	for denied, source := range map[string]string{"no": "systemd journal", "yes": "/var/log/auth.log"} {
 		report := run(loginHistoryCommand, denied).loginHistory()
-		if report.Source != source || report.Timezone != "America/New_York" || len(report.Attempts) != 1 || !strings.HasPrefix(report.Attempts[0].Time, "2026-12-17") {
+		if report.Source != source || report.Timezone != "America/New_York" || len(report.Attempts) != 1 {
 			t.Fatalf("expected %s, got %+v", source, report)
 		}
 	}
@@ -168,13 +168,13 @@ func TestLoginHistorySources(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := h.loginHistory()
-	if l.Source != "systemd journal" || len(l.Attempts) != 2 || l.Attempts[0].Result != "accepted" || l.Attempts[1].Time != "2026-12-17 00:25:16" {
+	if l.Source != "systemd journal" || len(l.Attempts) != 1 || l.Attempts[0].Time != "2026-12-17 00:30:00" {
 		t.Fatalf("登录记录异常 %+v", l)
 	}
 	h["access"], h["source"] = []string{"denied"}, []string{"file"}
 	h["auth"] = []string{"Dec 16 23:28:19 host sshd[9]: Invalid user x from 192.0.2.123 port 1234"}
 	l = h.loginHistory()
-	if l.Source != "/var/log/auth.log" || len(l.Attempts) != 1 || l.Attempts[0].Time != "2026-12-16 23:28:19（推算）" {
+	if l.Source != "/var/log/auth.log" || len(l.Attempts) != 0 {
 		t.Fatalf("auth.log 读取异常 %+v", l)
 	}
 }
@@ -196,7 +196,7 @@ func TestHistoryPartialAndUnavailable(t *testing.T) {
 		t.Errorf("未提示权限不足 %+v", l)
 	}
 	h["access"] = []string{"ok"}
-	if l := h.loginHistory(); !strings.Contains(l.Notice, "未找到可识别") || strings.Contains(l.Notice, "权限") {
+	if l := h.loginHistory(); !strings.Contains(l.Notice, "成功登录记录") || strings.Contains(l.Notice, "权限") {
 		t.Errorf("未区分无记录和无权限 %+v", l)
 	}
 }

@@ -171,6 +171,10 @@ function App({locked}:{locked:()=>void}){
     if(!p.saved)return login(p)
     void submit(p,false,{useSaved:true,secret:'',remember:false}).catch(e=>notify(errorText(e),true))
   }
+  function connectRecent(p:Profile){
+    if(!p.saved){setEdit({mode:'recent',profile:p});return}
+    connectProfile(p)
+  }
   const update=useCallback((id:string,state:Tab['state'],change:TerminalChange={})=>{
     setTabs(prev=>prev.map(t=>t.id===id?{...t,state,error:undefined,...change}:t))
     reload()
@@ -327,12 +331,12 @@ function App({locked}:{locked:()=>void}){
           </div>
           {library.recent.length?
             <div className="recents">{library.recent.map(p=><div key={address(p)} className="recent-item">
-              <button className="reopen" onClick={()=>login(p)}>
+              <button className="reopen" onClick={()=>connectRecent(p)}>
                 <span className="terminal-icon"><SquareTerminal/></span>
                 <b>{p.name}</b><span>{address(p)}</span><time>{readableTime(p.lastUsed)}</time>
               </button>
               {!library.profiles.some(v=>v.id===p.id&&v.host===p.host&&v.port===p.port&&v.username===p.username)&&<button className="icon" title="保存为会话" onClick={()=>setEdit({mode:'new',profile:{...p,id:''}})}><BookmarkPlus/></button>}
-              <button className="icon" title="重新连接" onClick={()=>login(p)}><ArrowRight/></button>
+              <button className="icon" title="重新连接" onClick={()=>connectRecent(p)}><ArrowRight/></button>
             </div>)}</div>:
             <div className="no-recent">
               <div className="history-art"><div className="sheet-back"/><div className="sheet"><i/><i/><i/><SquareTerminal/></div><div className="clock"><Clock3/></div></div>

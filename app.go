@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/FistBaoZi/yansdssh/internal/remote"
+	"github.com/google/uuid"
 )
 
 type App struct {
@@ -26,7 +26,6 @@ type App struct {
 	transfers  sync.WaitGroup
 	retryJobs  map[string]interruptedJob
 	loginEpoch uint64
-	firewallMu sync.Mutex
 }
 
 type session struct {

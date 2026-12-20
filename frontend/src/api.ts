@@ -50,15 +50,7 @@ export type BootHistory={
 }
 export type LoginHistory={
   session:string; timezone:string; source:string; notice:string
-  attempts:{time:string;user:string;source:string;method:string;result:'accepted'|'failed'|'invalid'}[]
-  suspects:{source:string;failures:number;peak:number;successes:number;users:string[];lastTime:string}[]
-}
-export type BlockedIP={source:string;origin:string;time:string}
-export type FirewallReport={
-  session:string; active:boolean; notice:string; message:string
-  clientIP:string; serverIP:string; protectedIPs:string[]
-  rules:{source:string;managed:boolean;shadowed:boolean}[]
-  lines:string[]; local:BlockedIP[]
+  attempts:{time:string;user:string;source:string;method:string}[]
 }
 export type ConfigImportResult={
   profiles:number; groups:number; credentials:number; commands:number; bookmarks:number; skipped:number; conflicts:number
@@ -66,16 +58,6 @@ export type ConfigImportResult={
 interface API {
   BootHistory(id:string):Promise<BootHistory>
   LoginHistory(id:string):Promise<LoginHistory>
-  CheckLoginProtection(id:string):Promise<{history:LoginHistory;firewall:FirewallReport;enabled:boolean}>
-  SetAutoBlock(id:string,enabled:boolean):Promise<void>
-  FirewallStatus(id:string):Promise<FirewallReport>
-  SetIPBlocked(id:string,source:string,blocked:boolean):Promise<FirewallReport>
-  BlockSuspects(id:string,sources:string[]):Promise<FirewallReport>
-  BlockInvalidIPs(id:string,sources:string[],confirmed:string[]):Promise<FirewallReport>
-  SyncBlockedIPs(id:string,sources:string[]):Promise<FirewallReport>
-  ImportBlockedIPs():Promise<BlockedIP[]|null>
-  ExportBlockedIPs():Promise<string>
-  ForgetBlockedIP(source:string):Promise<BlockedIP[]>
   CheckForUpdates():Promise<UpdateStatus>
   InstallUpdate(build:string):Promise<void>
   AuthStatus():Promise<{configured:boolean;unlocked:boolean}>

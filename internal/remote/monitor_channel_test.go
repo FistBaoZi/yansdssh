@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,9 +60,6 @@ func TestMonitorExecChannel(t *testing.T) {
 				{monitorCommand, sampleOutput},
 				{bootHistoryCommand, bootOutput},
 				{loginHistoryCommand, loginOutput},
-				{ufwRead, statusFixture},
-				{ufwWrite, "YQ-END\n"},
-				{ufwRead, strings.Replace(statusFixture, "status To", "status Anywhere DENY 192.0.2.1 # yansdssh-block\nstatus To", 1)},
 				{monitorCommand, ""},
 			} {
 				next := <-channels
@@ -81,12 +77,6 @@ func TestMonitorExecChannel(t *testing.T) {
 				}
 				if err := req.Reply(true, nil); err != nil {
 					return err
-				}
-				if step.command == ufwWrite {
-					input, err := io.ReadAll(channel)
-					if err != nil || string(input) != "block\n192.0.2.1\n" {
-						return errors.New("UFW 写入地址应只通过标准输入传递，且跳过受保护的 IP")
-					}
 				}
 				if step.output != "" {
 					if _, err := io.WriteString(channel, step.output); err != nil {
@@ -122,11 +112,8 @@ func TestMonitorExecChannel(t *testing.T) {
 	if boot, err := client.BootHistory(t.Context()); err != nil || boot.Timezone != "Asia/Shanghai" {
 		t.Fatalf("读取启动记录失败 %+v %v", boot, err)
 	}
-	if login, err := client.LoginHistory(t.Context()); err != nil || len(login.Attempts) != 2 {
+	if login, err := client.LoginHistory(t.Context()); err != nil || len(login.Attempts) != 1 || login.Attempts[0].User != "ops" {
 		t.Fatalf("读取登录记录失败 %+v %v", login, err)
-	}
-	if state, _, err := client.ChangeFirewall(t.Context(), []string{"192.0.2.1", "192.0.2.10"}, true); err != nil || !state.bySource()["192.0.2.1"].Managed {
-		t.Fatalf("UFW 写入后未核实规则 %+v %v", state, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

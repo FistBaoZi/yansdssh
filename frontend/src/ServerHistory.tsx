@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Clock, Power, Search, ShieldAlert } from 'lucide-react'
+import { ChevronRight, Clock, Power, Search } from 'lucide-react'
 import { errorText, monitorClock, type BootHistory, type LoginHistory } from './api'
-import { LoginActions, LoginBlock, SuspectList, type Firewall } from './Firewall'
 
 // This state belongs to one open dialog, keyed by the live SSH connection.
 // Once requested, a report stays available when switching pages until close.
@@ -70,70 +69,30 @@ export function BootReport({data}:{data:BootHistory}){
   </>
 }
 
-const filters=['全部','成功','失败','无效账号'] as const
-const resultNames={accepted:'成功',failed:'失败',invalid:'无效账号'}
 const methods=new Map([['password','密码'],['publickey','公钥'],['pam','PAM'],['keyboard-interactive/pam','交互式 / PAM']])
 
-export function LoginReport({data,suspects,setSuspects,firewall}:{
-  data:LoginHistory;suspects:boolean;setSuspects:(v:boolean)=>void;firewall:Firewall
-}){
-  const [result,setResult]=useState<typeof filters[number]>('全部')
+export function LoginReport({data}:{data:LoginHistory}){
   const [query,setQuery]=useState('')
   const search=query.trim().toLowerCase()
   const attempts=data.attempts??[]
-  const sources=data.suspects??[]
-  // A filter can hide a successful login from the same IP.
-  const successes=new Map<string,number>()
-  for(const a of attempts){
-    if(a.result==='accepted')successes.set(a.source,(successes.get(a.source)??0)+1)
-  }
-  const marked=new Set(sources.map(row=>row.source))
-  const matchingSources=sources.filter(row=>row.source.includes(search)||row.users?.some(user=>user.toLowerCase().includes(search)))
-  const matches=attempts.filter(a=>a.user.toLowerCase().includes(search)||a.source.toLowerCase().includes(search))
-  const success=matches.filter(a=>a.result==='accepted').length
-  const invalid=matches.filter(a=>a.result==='invalid')
-  const counts=[matches.length,success,matches.length-success,invalid.length]
-  const rows=result==='无效账号'?invalid:matches.filter(a=>result==='全部'||(result==='成功')===(a.result==='accepted'))
-  const batch=suspects?'suspects':result==='成功'?undefined:'invalid'
-  const targets=suspects?matchingSources:invalid.map(({source})=>({source,successes:successes.get(source)??0}))
+  const rows=attempts.filter(a=>a.user.toLowerCase().includes(search)||a.source.toLowerCase().includes(search))
   return <>
     <HistoryOrigin session={data.session} timezone={data.timezone}/>
     {data.notice&&<p className="history-notice">{data.notice}</p>}
-    <div className="auto-block">
-      <button role="switch" aria-label="自动封禁" aria-checked={firewall.enabled} aria-describedby="auto-block-guide"
-        disabled={firewall.loading||firewall.writing||!!firewall.prompt} onClick={firewall.toggleAutoBlock}
-        title="按服务器保存。关闭后保留已有封禁。">
-        <span/>自动封禁{firewall.enabled?'已开启':'已关闭'}
-      </button>
-      <small id="auto-block-guide">开启后仅在 SSH 登录页每 30 秒检查。最近 10 分钟失败至少 5 次且近期无成功登录的 IP 才会自动封禁。</small>
-    </div>
     <div className="login-tools">
-      <div className="segment" role="group" aria-label="登录结果">
-        {filters.map((name,i)=><button key={name} disabled={firewall.writing} aria-pressed={!suspects&&result===name} onClick={()=>{setSuspects(false);setResult(name)}}>
-          {name} {counts[i]}
-        </button>)}
-        <button className="suspect-filter" disabled={firewall.writing} aria-pressed={suspects}
-          onClick={()=>setSuspects(true)}><ShieldAlert/>疑似暴力破解 {matchingSources.length}</button>
-      </div>
       <label><Search/><input type="search" aria-label="搜索账号或来源 IP" placeholder="搜索账号或来源 IP"
-        disabled={firewall.writing} spellCheck={false} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        spellCheck={false} autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}/></label>
     </div>
-    {suspects?<small>最近 200 条记录中，同一 IP 在任意 10 分钟内至少失败 5 次（含无效账号）即标记。</small>:
-      <small>{data.source&&data.source+' · '}最多显示最近 200 次，失败含无效账号。账号和 IP 无法确认操作者身份。
-        {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>}
-    <LoginActions kind={batch} rows={targets} firewall={firewall} filtered={!!search}/>
-    {suspects?<SuspectList rows={matchingSources} firewall={firewall} filtered={!!search}/>:
-      <div className="report-scroll" key={result+':'+search}>
-      {rows.length?<table className="login-table attempts" aria-label="SSH 登录尝试">
-        <thead><tr><th>登录时间（北京时间）</th><th>账号</th><th>来源 IP</th><th>认证方式</th><th>结果</th><th>UFW 操作</th></tr></thead>
+    <small>{data.source&&data.source+' · '}最多显示最近 200 次成功登录。账号和 IP 无法确认操作者身份。
+      {data.source==='/var/log/auth.log'&&'缺失年份按服务器日期推算。'}</small>
+      <div className="report-scroll" key={search}>
+      {rows.length?<table className="login-table attempts" aria-label="SSH 成功登录记录">
+        <thead><tr><th>登录时间（北京时间）</th><th>账号</th><th>来源 IP</th><th>认证方式</th></tr></thead>
         <tbody>{rows.map((a,index)=><tr key={index}>
-          <td dir="ltr">{a.time}</td><td><bdi>{a.user||'—'}</bdi></td><td dir="ltr">{a.source||'—'}
-            {marked.has(a.source)&&<button className="marked-ip" disabled={firewall.writing} title="疑似暴力破解，查看该来源" aria-label={'查看疑似暴力破解来源 '+a.source}
-              onClick={()=>{setQuery(a.source);setSuspects(true)}}><ShieldAlert/></button>}</td>
-          <td>{methods.get(a.method)??(a.method||'—')}</td><td data-result={a.result}>{resultNames[a.result]}</td>
-          <td><LoginBlock source={a.source} successes={successes.get(a.source)??0} firewall={firewall}/></td>
+          <td dir="ltr">{a.time}</td><td><bdi>{a.user||'—'}</bdi></td><td dir="ltr">{a.source||'—'}</td>
+          <td>{methods.get(a.method)??(a.method||'—')}</td>
         </tr>)}</tbody>
-      </table>:<p className="empty-note" role="status">{attempts.length?'没有符合筛选条件的登录记录。':'在可读取的日志中未找到 SSH 登录记录。'}</p>}
-      </div>}
+      </table>:<p className="empty-note" role="status">{attempts.length?'没有符合搜索条件的成功登录记录。':'在可读取的日志中未找到 SSH 成功登录记录。'}</p>}
+      </div>
   </>
 }

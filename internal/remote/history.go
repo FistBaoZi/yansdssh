@@ -59,8 +59,8 @@ echo YQ-END
 
 const loginHistoryCommand = historyPrelude + `
 authlines() {
-  grep -E "sshd(-session|-auth)?(\\[[0-9]+\\])?: (Accepted |Failed |Invalid user |(error: )?PAM: Authentication |pam_unix\\(sshd:auth\\): authentication failure)" |
-    tail -n 400 | emit auth 1024
+  grep -E "sshd(-session|-auth)?(\\[[0-9]+\\])?: Accepted " |
+    tail -n 200 | emit auth 1024
 }
 if [ "$access" = ok ]; then
   journal -q -n 1200 -t sshd -t sshd-session -t sshd-auth 2>/dev/null | authlines
@@ -94,12 +94,11 @@ type BootHistory struct {
 }
 
 type LoginHistory struct {
-	Session  string             `json:"session"`
-	Timezone string             `json:"timezone"`
-	Source   string             `json:"source"`
-	Notice   string             `json:"notice"`
-	Attempts []LoginAttempt     `json:"attempts"`
-	Suspects []BruteForceSource `json:"suspects"`
+	Session  string         `json:"session"`
+	Timezone string         `json:"timezone"`
+	Source   string         `json:"source"`
+	Notice   string         `json:"notice"`
+	Attempts []LoginAttempt `json:"attempts"`
 }
 
 type historyOutput map[string][]string
@@ -193,7 +192,6 @@ func (h historyOutput) bootHistory() BootHistory {
 func (h historyOutput) loginHistory() LoginHistory {
 	clock := h.serverClock()
 	result := LoginHistory{Timezone: clock.name, Attempts: ParseLoginAttempts(strings.Join(h["auth"], "\n"), 200)}
-	result.Suspects = detectBruteForce(result.Attempts, clock)
 	for i := range result.Attempts {
 		result.Attempts[i].Time = clock.loginTime(result.Attempts[i].Time)
 	}
@@ -213,7 +211,7 @@ func (h historyOutput) loginHistory() LoginHistory {
 		}
 	}
 	if len(result.Attempts) == 0 && (result.Source != "" || result.Notice == "") {
-		result.Notice += "在可读取的近期日志中未找到可识别的 SSH 登录记录。"
+		result.Notice += "在可读取的近期日志中未找到 SSH 成功登录记录。"
 	}
 	return result
 }
