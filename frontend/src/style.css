@@ -225,3 +225,88 @@ h1{font-size:29px;letter-spacing:1px;line-height:1.3;color:#f8faff;margin-bottom
   .chrome .icon{width:33px}
   .chrome .win{width:39px}
 }
+
+/* User-selectable application themes. The existing dark palette remains the default. */
+[data-theme="light"]{
+  color-scheme:light;
+  --base:#f4f6f8;--sidebar:#ffffff;--surface:#ffffff;--line:#d9e0e7;--border:#c8d1db;
+  --muted:#5f6d7c;--dim:#788797;--mint:#138a72;--danger:#c33746;
+  color:#1e2935;
+}
+[data-theme="light"] .chrome{background:#f8fafb}
+[data-theme="light"] .brand,[data-theme="light"] .sidebar-tabs{background:#eef2f5}
+[data-theme="light"] .tab{color:#687685}
+[data-theme="light"] .tab:not(.selected):hover{color:#1d2935;background:#edf2f5}
+[data-theme="light"] .tab.selected{color:#17222e;background:#fff}
+[data-theme="light"] .quick{background:#fffffff2;border-color:#cbd6df;box-shadow:0 9px 34px #72829322,0 1px 0 #fff inset}
+[data-theme="light"] .quick label+label{border-color:#d7dfe6}
+[data-theme="light"] .quick label>span{color:#667585}
+[data-theme="light"] .quick input{color:#1d2935}
+[data-theme="light"] .recent-item:hover{background:#edf2f5}
+[data-theme="light"] .terminal-icon{background:#dff3ed}
+[data-theme="light"] .home{background:var(--base)}
+[data-theme="light"] .secondary{background:#f5f7f9;color:#344354;border-color:#c8d2dc}
+[data-theme="light"] .secondary:hover:not(:disabled){background:#eaf0f4;border-color:#aebdca}
+[data-theme="light"] .filter{background:#f7f9fa;border-color:#cbd5df}
+[data-theme="light"] .filter input{color:#1e2935}
+[data-theme="light"] .transfer-button:hover{background:#edf2f5}
+[data-theme="light"] .files-idle .file-target{background:#edf3f5;color:#314252}
+[data-theme="light"] .files-idle .file-target:hover{background:#e3ecef}
+[data-theme="light"] dialog{background:#fff;color:#1e2935;border-color:#c9d4de;box-shadow:0 20px 90px #33495b35}
+[data-theme="light"] dialog::backdrop{background:#30465745}
+[data-theme="light"] .dialog-head, [data-theme="light"] dialog footer{border-color:#dbe2e8}
+[data-theme="light"] .form-body input:not([type=checkbox]),[data-theme="light"] .files input,[data-theme="light"] .find input{color:#1d2935;background:#f7f9fa;border-color:#cbd5df}
+[data-theme="light"] .segment{background:#edf1f4}
+[data-theme="light"] .segment button[aria-pressed=true]{background:#fff;color:#087864;box-shadow:0 1px 3px #263b4c1c}
+[data-theme="light"] .sample{background:#f1f4f6;color:#2b3743}
+[data-theme="light"] kbd{background:#f1f4f6;color:#596a7b;border-color:#d0d8e0}
+[data-theme="light"] .adjust{background:#f1f4f6}
+[data-theme="light"] .shortcuts .setting-row,[data-theme="light"] .key-row{border-color:#e0e6eb}
+[data-theme="light"] .toast{background:#fff;color:#263544;border-color:#cbd6df;box-shadow:0 7px 26px #263b4c2b}
+[data-theme="light"] .chrome .account-access:hover{background:#dff1ed;color:#087864}
+[data-theme="light"] .icon:hover:not(:disabled),[data-theme="light"] .win:hover,[data-theme="light"] .hints button:hover{background:#e7edf1;color:#172532}
+[data-theme="light"] h1{color:#172432;text-shadow:0 2px 10px #fff8}
+.theme-setting{display:flex;flex-direction:column;gap:7px;color:#bec9d5;font-size:13px}
+.theme-setting select{height:38px;border-radius:7px;padding:0 10px;color:inherit;background:#11171f;border:1px solid #323d49}
+[data-theme="light"] .theme-setting{color:#526273}
+[data-theme="light"] .theme-setting select{color:#1d2935;background:#f7f9fa;border-color:#cbd5df}
+/* Portaled utility dialogs live under body instead of .app. */
+body[data-theme="light"] dialog{color-scheme:light;background:#fff;color:#1e2935;border-color:#c9d4de;box-shadow:0 20px 90px #33495b35}
+body[data-theme="light"] .dialog-head,body[data-theme="light"] dialog footer{border-color:#dbe2e8}
+body[data-theme="light"] .form-body input:not([type=checkbox]),body[data-theme="light"] .quick-tools textarea{color:#1d2935;background:#f7f9fa;border-color:#cbd5df}
+body[data-theme="light"] .segment{background:#edf1f4}
+body[data-theme="light"] .segment button[aria-pressed=true]{background:#fff;color:#087864;box-shadow:0 1px 3px #263b4c1c}
+body[data-theme="light"] .network-result{background:#f7f9fa;border-color:#cbd5df}
+body[data-theme="light"] .network-result-head,body[data-theme="light"] .network-stats{border-color:#dbe2e8}
+body[data-theme="light"] .network-stats b{color:#334354}
+body[data-theme="light"] .network-replies>div,body[data-theme="light"] .port-grid-row{border-color:#e0e6eb}
+body[data-theme="light"] .port-grid-head{background:#eef2f5;border-color:#dbe2e8}
+body[data-theme="light"] .port-grid-row{color:#455568}
+body[data-theme="light"] .port-grid-row code{color:#54677a}
+body[data-theme="light"] .quick-item+.quick-item{border-color:#e0e6eb}
+body[data-theme="light"] .quick-item:focus-within,body[data-theme="light"] .quick-item:hover{background:#edf2f5}
+body[data-theme="light"] .quick-pick b{color:#334354}
+body[data-theme="light"] .quick-pick code{color:#68798a}
+@media (prefers-color-scheme:light){
+  [data-theme="system"]{
+    color-scheme:light;
+    --base:#f4f6f8;--sidebar:#ffffff;--surface:#ffffff;--line:#d9e0e7;--border:#c8d1db;
+    --muted:#5f6d7c;--dim:#788797;--mint:#138a72;--danger:#c33746;color:#1e2935;
+  }
+  [data-theme="system"] .chrome{background:#f8fafb}
+  [data-theme="system"] .brand,[data-theme="system"] .sidebar-tabs{background:#eef2f5}
+  [data-theme="system"] .tab.selected{color:#17222e;background:#fff}
+  [data-theme="system"] .quick{background:#fffffff2;border-color:#cbd6df}
+  [data-theme="system"] .home{background:var(--base)}
+  [data-theme="system"] dialog{background:#fff;color:#1e2935;border-color:#c9d4de}
+  [data-theme="system"] .segment{background:#edf1f4}
+  [data-theme="system"] .segment button[aria-pressed=true]{background:#fff;color:#087864}
+  [data-theme="system"] .sample{background:#f1f4f6;color:#2b3743}
+  [data-theme="system"] .theme-setting select{color:#1d2935;background:#f7f9fa;border-color:#cbd5df}
+  body[data-theme="system"] dialog{color-scheme:light;background:#fff;color:#1e2935;border-color:#c9d4de}
+  body[data-theme="system"] .form-body input:not([type=checkbox]),body[data-theme="system"] .quick-tools textarea{color:#1d2935;background:#f7f9fa;border-color:#cbd5df}
+  body[data-theme="system"] .network-result{background:#f7f9fa;border-color:#cbd5df}
+  body[data-theme="system"] .port-grid-head{background:#eef2f5;border-color:#dbe2e8}
+  body[data-theme="system"] .port-grid-row{color:#455568;border-color:#e0e6eb}
+  body[data-theme="system"] .quick-item:focus-within,body[data-theme="system"] .quick-item:hover{background:#edf2f5}
+}

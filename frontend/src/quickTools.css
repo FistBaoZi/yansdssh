@@ -20,3 +20,8 @@
 .quick-pick svg{color:#87a7b9;width:15px}
 .quick-item .remove:hover:not(:disabled){color:var(--danger)}
 .quick-item .icon svg{width:15px;height:15px}
+[data-theme="light"] .quick-tools textarea{background:#f7f9fa;color:#253746;border-color:#cbd5df}
+[data-theme="light"] .quick-item+.quick-item{border-color:#e0e6eb}
+[data-theme="light"] .quick-item:focus-within,[data-theme="light"] .quick-item:hover{background:#edf2f5}
+[data-theme="light"] .quick-pick b{color:#263746}
+[data-theme="light"] .quick-pick code{color:#5b6e7f}

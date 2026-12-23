@@ -121,8 +121,9 @@ export function Question({item,answer}:{item:Prompt;answer:(v:boolean)=>void}){
 }
 
 const shortcuts=[['新建会话','Ctrl + N'],['连接选中会话','Enter'],['编辑选中会话','F2'],['快速连接','Ctrl + L'],['搜索会话','Ctrl + K'],['筛选远程文件','Ctrl + Shift + L'],['在文件搜索框中查找子目录','Ctrl + Enter'],['关闭标签页','Ctrl + W'],['切换标签页','Ctrl + Tab'],['分屏或退出分屏','Ctrl + Shift + D'],['终端内查找','Ctrl + Shift + F'],['复制选中内容','Ctrl + Shift + C'],['粘贴到终端','Ctrl + Shift + V']]
-export function Settings({library,close,reload,size,setSize,ask,notify,shortcutsFirst,autoRetry,setAutoRetry}:{
+export function Settings({library,close,reload,size,setSize,ask,notify,shortcutsFirst,autoRetry,setAutoRetry,theme,setTheme}:{
   autoRetry:boolean;setAutoRetry:(v:boolean)=>void
+  theme:'dark'|'light'|'system';setTheme:(v:'dark'|'light'|'system')=>void
   library:Library;close:()=>void;reload:()=>void;size:number;setSize:(v:number)=>void;ask:Ask;notify:Notify;shortcutsFirst:boolean
 }){
   const [page,setPage]=useState(shortcutsFirst?1:0)
@@ -130,6 +131,9 @@ export function Settings({library,close,reload,size,setSize,ask,notify,shortcuts
     <div className="segment">{['终端','快捷键','主机指纹'].map((x,i)=><button key={i} onClick={()=>setPage(i)} aria-pressed={page===i}>{x}</button>)}</div>
     <div className="form-body">
       {page===0&&<>
+        <label className="theme-setting">界面主题<select value={theme} onChange={e=>setTheme(e.target.value as 'dark'|'light'|'system')}>
+          <option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option>
+        </select></label>
         <div className="setting-row">终端字号 <span className="adjust"><button title="缩小字号" className="icon" disabled={size<=11} onClick={()=>setSize(size-1)}><Minus/></button>{size}<button className="icon" title="增大字号" disabled={size>=26} onClick={()=>setSize(size+1)}><Plus/></button></span></div>
         <div className="sample" style={{fontSize:size}}><span>user@server</span>:<b>~</b>$ 你好，烟神殿SSH <i/></div>
         <div className="retry-setting">

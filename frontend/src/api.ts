@@ -44,6 +44,10 @@ export type Ask=(request:Omit<Prompt,'id'>)=>Promise<boolean>
 
 export type ConnectionAuth={secret:string;remember:boolean;useSaved:boolean}
 export type UpdateStatus={build:string;available:boolean;notes:string}
+export type PingReply={sequence:number;success:boolean;latency:number;message:string}
+export type PingResult={host:string;address:string;sent:number;received:number;loss:number;minLatency:number;averageLatency:number;maxLatency:number;replies:PingReply[];output:string}
+export type PortResult={port:number;open:boolean;service:string;latency:number;error?:string}
+export type PortScanResult={host:string;ports:PortResult[];duration:number;openCount:number}
 export type BootHistory={
   session:string; bootTime:string; serverTime:string; timezone:string
   sections:{key:string;lines:string[];notice:string}[]
@@ -104,6 +108,8 @@ interface API {
   RetryTransfer(id:string):Promise<void>
   ClearRetryJobs(ids:string[]):Promise<void>
   Exit():Promise<void>
+  NetworkPing(host:string,count:number,timeoutMs:number):Promise<PingResult>
+  NetworkPortScan(host:string,ports:string,timeoutMs:number):Promise<PortScanResult>
 }
 interface Runtime {
   OnFileDrop(fn:(x:number,y:number,paths:string[])=>void,useDropTarget?:boolean):void

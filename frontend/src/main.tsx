@@ -11,6 +11,7 @@ import { UnlockScreen, Security, SessionPassword } from './Account'
 import type { ConnectionAuth } from './api'
 import { Landscape } from './Landscape'
 import { AppUpdate } from './AppUpdate'
+import { NetworkToolsButton } from './NetworkTools'
 import logo from '../../build/windows/logo.svg'
 import './style.css'
 
@@ -20,6 +21,16 @@ function Gate(){
   return unlocked?<App locked={()=>setUnlocked(false)}/>:<UnlockScreen onUnlock={open}/>
 }
 function App({locked}:{locked:()=>void}){
+  const [theme,setTheme]=useState<'dark'|'light'|'system'>(()=>{
+    const t=localStorage.getItem('theme')
+    return t==='light'||t==='system'?t:'dark'
+  })
+  // Dialogs opened by utility panels are portaled to body. Mirror the theme there
+  // so those dialogs receive the same palette as the main application shell.
+  useEffect(()=>{
+    document.documentElement.dataset.theme=theme
+    document.body.dataset.theme=theme
+  },[theme])
   const [library,setLibrary]=useState<Library>(initial)
   const [tabs,setTabs]=useState<Tab[]>([])
   const [active,setActive]=useState('')
@@ -234,7 +245,7 @@ function App({locked}:{locked:()=>void}){
   const transferring=running.find(job=>job.session===(currentTab?.wire??active))??running[0]
   const total=tabs.filter(t=>t.state==='connected').length
   const prompt=prompts[0]
-  return <div className={'app'+(side?'':' collapsed')}>
+  return <div className={'app'+(side?'':' collapsed')} data-theme={theme}>
     <header className="chrome">
       <div className="brand"><img src={logo} alt=""/><b>烟神殿<span>SSH</span></b>
         <button className="icon" title={side?'收起侧栏':'展开侧栏'} aria-expanded={side} aria-controls="sidebar" onClick={()=>setSide(!side)}><PanelLeft/></button>
@@ -251,6 +262,7 @@ function App({locked}:{locked:()=>void}){
       <div className="drag"/>
       <button className="account-access" title="安全设置" onClick={()=>setDialog('security')}><ShieldCheck/>安全设置</button>
       <button className="icon" title="快捷键" onClick={()=>setDialog('shortcuts')}><Keyboard/></button>
+      <NetworkToolsButton/>
       <button className="icon" title="设置" onClick={()=>setDialog('settings')}><Settings/></button>
       <i className="sep"/>
       <button className="win" title="最小化" onClick={()=>rt?.WindowMinimise()}><Minus/></button>
@@ -360,6 +372,7 @@ function App({locked}:{locked:()=>void}){
     {dialog==='security'&&<Security library={library} ask={ask} close={()=>setDialog(undefined)} reload={reload} lock={lock}/>}
     {(dialog==='settings'||dialog==='shortcuts')&&<Preferences library={library} reload={reload} close={()=>setDialog(undefined)} size={fontSize}
       autoRetry={autoRetry} setAutoRetry={v=>{setAutoRetry(v);localStorage.setItem('auto-retry',v?'on':'off')}}
+      theme={theme} setTheme={v=>{setTheme(v);localStorage.setItem('theme',v)}}
       setSize={s=>{setFontSize(s);localStorage.setItem('terminal-size',String(s))}} ask={ask} notify={notify} shortcutsFirst={dialog==='shortcuts'}/>}
     {dialog==='transfers'&&<Transfers jobs={jobs} retried={id=>setJobs(prev=>prev.map(j=>j.id===id?{...j,retried:true}:j))} close={()=>setDialog(undefined)} clear={()=>{
       void api.ClearRetryJobs(jobs.filter(j=>!inProgress(j)).map(j=>j.id))
