@@ -9,7 +9,6 @@ import { RemoteFiles } from './RemoteFiles'
 import type { TerminalChange } from './Reconnect'
 import { UnlockScreen, Security, SessionPassword } from './Account'
 import type { ConnectionAuth } from './api'
-import { Landscape } from './Landscape'
 import { AppUpdate } from './AppUpdate'
 import { NetworkToolsButton } from './NetworkTools'
 import logo from '../../build/windows/logo.svg'
@@ -315,7 +314,6 @@ function App({locked}:{locked:()=>void}){
     <main className={splitting?'split-panes panes-'+panes.length:''}>
       <div className="home" hidden={!!active}>
         <div className="hero">
-          <Landscape/>
           <div className="hero-content">
             <h1>快速连接</h1>
             <form className="quick" noValidate onSubmit={e=>{

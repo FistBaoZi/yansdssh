@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, ChevronRight, Copy, Download, Eye, EyeOff, FileInput, FileLock2, FileOutput, KeyRound, LoaderCircle, LockKeyhole, Minus, RefreshCw, ShieldCheck, Square, Trash2, X } from 'lucide-react'
 import { api, rt, address, errorText, type Ask, type ConfigImportResult, type Library, type Profile } from './api'
 import { Dialog } from './Dialogs'
-import { Landscape } from './Landscape'
 import logo from '../../build/windows/logo.svg'
 import './account.css'
 
@@ -89,7 +88,6 @@ export function UnlockScreen({onUnlock}:{onUnlock:()=>void}){
       <button className="win quit" title="关闭" onClick={()=>rt?.Quit()}><X/></button>
     </header>
     <div className="auth-view">
-      <Landscape/>
       <div className="auth-column">
         <div className="auth-intro"><span><ShieldCheck/></span>本机加密保护</div>
         <h1>{!status?'打开烟神殿SSH':setup?'设置管理员密码':'解锁烟神殿SSH'}</h1>

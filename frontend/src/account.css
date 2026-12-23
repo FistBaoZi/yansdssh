@@ -1,8 +1,6 @@
 .auth-screen{height:100dvh;display:grid;grid-template-rows:50px minmax(0,1fr);background:var(--base)}
 .auth-screen .brand{border:0;background:transparent}
-.auth-view{position:relative;isolation:isolate;overflow:auto;display:flex;align-items:flex-start;padding:32px clamp(58px,11vw,200px);background:linear-gradient(115deg,#10141a 0%,#101923 100%)}
-.auth-screen .landscape{z-index:-2;left:auto;top:0;right:0;width:100%;height:clamp(310px,33vw,640px);mask-image:linear-gradient(#000 70%,transparent)}
-.auth-view::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#10141af9 0%,#10141af0 20%,#10141ad4 36%,#10141a00 66%)}
+.auth-view{position:relative;overflow:auto;display:flex;align-items:flex-start;padding:32px clamp(58px,11vw,200px);background:linear-gradient(135deg,#101820 0%,#14242c 56%,#19353a 100%)}
 .auth-column{margin-block:auto;width:360px;max-width:100%;padding-bottom:3vh}
 .auth-intro{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--mint);margin-bottom:17px}
 .auth-intro span{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:#193534;border:1px solid #27514a}
